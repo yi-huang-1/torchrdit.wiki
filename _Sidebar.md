@@ -1,6 +1,13 @@
 # TorchRDIT Docs
 
 - [Home](Home)
+- User Guide
+  - [Getting Started](Getting-Started)
+  - [Examples](Examples)
+    - [Basic Usage](Examples#demo-01-basic-usage)
+    - [Parametric Sweeps](Examples#demo-02-parametric-sweeps)
+    - [Dispersive Materials](Examples#demo-03-dispersive-materials)
+    - [Performance](Examples#demo-04-performance-benchmark)
 - API Reference
   - [Overview](API-Overview)
   - [Algorithm](Algorithm)
@@ -11,10 +18,3 @@
   - [Solver](Solver)
   - [Utils](Utils)
   - [Visualization](Visualization)
-- User Guide
-  - [Getting Started](Getting-Started)
-  - [Examples](Examples)
-    - [Basic Usage](Examples#demo-01-basic-usage)
-    - [Parametric Sweeps](Examples#demo-02-parametric-sweeps)
-    - [Dispersive Materials](Examples#demo-03-dispersive-materials)
-    - [Performance](Examples#demo-04-performance-benchmark)
