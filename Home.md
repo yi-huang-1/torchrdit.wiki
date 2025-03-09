@@ -30,11 +30,29 @@ Welcome to the `TorchRDIT` documentation. `TorchRDIT` is an advanced software pa
 
 ## Examples
 
-TorchRDIT comes with a variety of examples in the `examples/` directory:
+TorchRDIT comes with several example files in the `examples/` directory:
 
-- Basic usage examples (Demo-01)
-- Parametric sweeps (Demo-02)
-- Dispersive materials (Demo-03)
-- Performance benchmarks (Demo-04)
+### Basic Usage Examples (Demo-01)
 
-See the [Examples](Examples) page for more details.
+- **Demo-01a.py**: GMRF with hexagonal unit cells using RCWA (standard builder pattern)
+- **Demo-01a-fluent.py**: Same example using fluent builder pattern
+- **Demo-01a-function.py**: Same example using function-based builder pattern
+- **Demo-01b.py**: Multilayer structure configuration with standard builder
+- **Demo-01b-fluent.py**: Multilayer structure with fluent API
+- **Demo-01b-function.py**: Multilayer structure with function-based API
+
+### R-DIT Algorithm Examples (Demo-02)
+
+- **Demo-02a.py**: GMRF with hexagonal unit cells using R-DIT algorithm
+- **Demo-02b.py**: Same example with fluent builder pattern
+
+### Dispersive Materials (Demo-03)
+
+- **Demo-03a.py**: GMRF with dispersive materials and permittivity fitting
+- **Demo-03b.py**: Spectral analysis with dispersive materials
+
+### Design Optimization (Demo-04)
+
+- **Demo-04.py**: Demonstration of parameter optimization using automatic differentiation
+
+For more detailed explanations of each example, see the [Examples](Examples) page.
