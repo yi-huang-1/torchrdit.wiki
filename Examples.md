@@ -25,75 +25,12 @@ The examples are organized into several categories:
 - Automatic differentiation and gradient calculation
 - Parameter tuning
 
-## Example Files Overview
-
-Below is a summary of key example files available in the `examples/` directory:
-
-### Demo-01: Basic Usage Examples
-
-* **Demo-01a.py**: GMRF with hexagonal unit cells using RCWA (standard builder pattern)
-  * Demonstrates basic setup of a guided-mode resonance filter
-  * Uses hexagonal unit cells with circular holes
-  * Shows the standard builder pattern API
-  * Demonstrates back-propagation for gradient calculation
-
-* **Demo-01a-fluent.py**: Same example using fluent builder pattern
-  * Same simulation as Demo-01a but using the fluent API with method chaining
-  * Shows how to configure the solver in a single statement chain
-  * Provides a more concise, readable approach for complex configurations
-
-* **Demo-01a-function.py**: Same example using function-based builder pattern
-  * Demonstrates the function-based approach to solver configuration
-  * Shows how to define reusable configuration functions
-  * Illustrates creating solvers from builder functions
-
-* **Demo-01b.py**: Multilayer structure configuration with standard builder
-  * Shows how to set up and convert from configuration dictionaries
-  * Demonstrates the builder pattern for multilayer devices
-  * Includes explicit configuration dictionary to builder conversion
-
-* **Demo-01b-fluent.py** and **Demo-01b-function.py**: Multilayer structure with alternative API styles
-  * Shows the same multilayer example in both fluent and function-based styles
-  * Provides comparison of different API approaches
-
-### Demo-02: R-DIT Algorithm Examples
-
-* **Demo-02a.py**: GMRF with hexagonal unit cells using R-DIT algorithm
-  * Similar to Demo-01a but uses the R-DIT algorithm instead of RCWA
-  * Demonstrates the same geometry but with a different solver approach
-  * Shows how to configure the R-DIT algorithm parameters
-
-* **Demo-02b.py**: Same example with fluent builder pattern
-  * Demonstrates the R-DIT algorithm using fluent API style
-  * Shows the same structure as Demo-02a but with a different coding style
-
-### Demo-03: Dispersive Materials
-
-* **Demo-03a.py**: GMRF with dispersive materials and permittivity fitting
-  * Shows how to load and use dispersive material data from files
-  * Demonstrates permittivity fitting for realistic material models
-  * Uses SiC and SiO2 data files with frequency-dependent properties
-  * Includes visualization of fitted permittivity
-
-* **Demo-03b.py**: Spectral analysis with dispersive materials
-  * Performs wavelength sweep with realistic material models
-  * Shows how dispersion affects resonance features
-  * Calculates and visualizes spectra with material dispersion effects
-
-### Demo-04: Design Optimization
-
-* **Demo-04.py**: Demonstration of parameter optimization
-  * Demonstrates how to set up and perform automatic design optimization
-  * Uses gradient descent to tune the radius of the holes in a GMRF
-  * Shows how to define an objective function for optimization
-  * Provides a complete workflow for parameter tuning using automatic differentiation
-
 ## Running the Examples
 
 To run any of the examples, navigate to the repository root and run:
 
 ```bash
-python examples/Demo-01a.py
+python examples/example_gmrf_variable_optimize.py
 ```
 
 Most examples generate visualization outputs automatically, which are saved to the same directory. The examples use relative imports, so they must be run from the repository root.
@@ -168,15 +105,21 @@ dev1 = create_solver_from_builder(configure_gmrf_solver)
 
 ```python
 # Using masks to create complex geometries
-c1 = device.get_circle_mask(center=[0, b/2], radius=r)
-c2 = device.get_circle_mask(center=[0, -b/2], radius=r)
-c3 = device.get_circle_mask(center=[a/2, 0], radius=r)
-c4 = device.get_circle_mask(center=[-a/2, 0], radius=r)
+from torchrdit.shapes import ShapeGenerator
+
+# Create a shape generator
+shape_generator = ShapeGenerator.from_solver(device)
+
+# Create a circular mask
+c1 = shape_generator.generate_circle_mask(center=[0, b/2], radius=r)
+c2 = shape_generator.generate_circle_mask(center=[0, -b/2], radius=r)
+c3 = shape_generator.generate_circle_mask(center=[a/2, 0], radius=r)
+c4 = shape_generator.generate_circle_mask(center=[-a/2, 0], radius=r)
 
 # Combine masks using boolean operations
-mask = device.combine_masks(mask1=c1, mask2=c2, operation='union')
-mask = device.combine_masks(mask1=mask, mask2=c3, operation='union')
-mask = device.combine_masks(mask1=mask, mask2=c4, operation='union')
+mask = shape_generator.combine_masks(mask1=c1, mask2=c2, operation='union')
+mask = shape_generator.combine_masks(mask1=mask, mask2=c3, operation='union')
+mask = shape_generator.combine_masks(mask1=mask, mask2=c4, operation='union')
 
 # Update permittivity with mask
 device.update_er_with_mask(mask=mask, layer_index=0)

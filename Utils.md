@@ -185,10 +185,10 @@ from a file containing wavelength or frequency-dependent properties.
 - `name` - Unique identifier for the material. This name is used when
   referencing the material in other functions.
   Default is 'material1'.
-- `permittivity` - Relative permittivity (εᵣ) of the material for non-dispersive
-  materials. Default is 1.0 (vacuum).
-- `permeability` - Relative permeability (μᵣ) of the material for non-dispersive
-  materials. Default is 1.0 (vacuum).
+- `permittivity` - Complex relative permittivity (εᵣ) of the material for non-dispersive
+  materials. Default is 1.0 (vacuum). Negative convention is used.
+- `permeability` - Complex relative permeability (μᵣ) of the material for non-dispersive
+  materials. Default is 1.0 (vacuum). Negative convention is used.
 - `dielectric_dispersion` - Whether the material has frequency-dependent
   permittivity. If True, data must be provided through
   user_dielectric_file. Default is False.
@@ -416,11 +416,24 @@ optimization to enforce minimum feature sizes and improve manufacturability.
 - `torch.Tensor` - Blurred tensor with the same shape as the input.
   
 
+**Examples**:
+
+  >>> import torch
+  >>> from torchrdit.utils import operator_blur
+  >>> input_tensor = torch.rand(1, 1, 32, 32)
+  >>> blurred = operator_blur(input_tensor, radius=3, num_blur=2)
+  >>> blurred.shape
+  torch.Size([1, 1, 32, 32])
+  
+
 **Notes**:
 
   This function is often used in conjunction with projection operations
   in topology optimization to enforce minimum feature sizes and improve
   the manufacturability of optimized designs.
+  
+  Keywords:
+  blur, convolution, filter, smoothing, topology optimization, feature size, batch processing
 
 <a id="torchrdit.utils.operator_proj"></a>
 
@@ -464,11 +477,24 @@ The projection function is defined as:
   values pushed toward 0 or 1.
   
 
+**Examples**:
+
+  >>> import torch
+  >>> from torchrdit.utils import operator_proj
+  >>> input_tensor = torch.rand(10, 10)  # Random values between 0 and 1
+  >>> binary_result = operator_proj(input_tensor, beta=200)
+  >>> print(binary_result)
+  >>> # Values will be pushed closer to 0 or 1
+  
+
 **Notes**:
 
   This function is commonly used in topology optimization to enforce binary
   designs (e.g., material/no material) while maintaining differentiability
   for gradient-based optimization.
+  
+  Keywords:
+  projection, binary, topology optimization, thresholding, differentiable, sigmoid
 
 <a id="torchrdit.utils.blur_filter"></a>
 
@@ -525,11 +551,25 @@ are important.
 - `torch.Tensor` - Filtered tensor with the same shape as the input.
   
 
+**Examples**:
+
+  >>> import torch
+  >>> from torchrdit.utils import blur_filter
+  >>> design = torch.rand(1, 1, 64, 64)  # Initial random design
+  >>> filtered = blur_filter(design, radius=3, num_blur=2, beta=150)
+  >>> print(filtered)
+  >>> # Result will have smoother features and more binary values
+  
+
 **Notes**:
 
   This function is a convenience wrapper that combines the operator_blur
   and operator_proj functions into a single operation commonly used in
   topology optimization workflows.
+  
+  Keywords:
+  topology optimization, filter, blur, projection, binary, manufacturability,
+  feature size, inverse design, photonics
 
 <a id="torchrdit.utils.to_diag_util"></a>
 
@@ -567,8 +607,25 @@ the appropriate size based on the input dimensions.
   [..., 2*n_harmonics, 2*n_harmonics].
   
 
+**Examples**:
+
+  >>> import torch
+  >>> from torchrdit.utils import to_diag_util
+  >>> input_vector = torch.ones(5)  # A vector with 5 elements
+  >>> kdim = [1, 5]  # 1x5 k-space dimension resulting in 5 harmonics
+  >>> diagonal_matrix = to_diag_util(input_vector, kdim)
+  >>> print(diagonal_matrix.shape)
+  torch.Size([5, 5])
+  >>> print(torch.allclose(diagonal_matrix, torch.eye(5)))
+  True
+  
+
 **Notes**:
 
   This function is used extensively in the RCWA and R-DIT algorithms when
   constructing matrices for eigenvalue problems and field calculations.
+  
+  Keywords:
+  diagonal matrix, electromagnetic, RCWA, R-DIT, Fourier, harmonics,
+  polarization, matrix construction
 

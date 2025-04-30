@@ -41,7 +41,14 @@ eigendecomposition-free Rigorous Diffraction Interface Theory (R-DIT) methods.
 TorchRDIT is an advanced software package designed for the inverse design of meta-optics
 devices. It provides a GPU-accelerated and fully differentiable framework powered by
 PyTorch, enabling efficient optimization of photonic structures. The R-DIT implementation
-achieves up to 16.2× speedup compared to traditional RCWA-based inverse design methods.
+achieves up to 16.2x speedup compared to traditional RCWA-based inverse design methods.
+
+Key components:
+- FourierBaseSolver: Base class implementing common Fourier-based calculations
+- RCWASolver: Implementation of the RCWA algorithm
+- RDITSolver: Eigendecomposition-free implementation of the R-DIT algorithm
+- SolverObserver: Interface for tracking solver progress
+- create_solver: Factory function to create solver instances
 
 The solvers handle:
 - Multiple wavelength simulations
@@ -52,29 +59,78 @@ The solvers handle:
 - Efficiency calculations
 - Automatic differentiation for gradient-based optimization
 
-Key applications include:
-- Parameter-constrained and free-form meta-atoms
-- Reconfigurable photonic structures using optical phase-change materials
-- High-performance meta-lenses and beam deflectors
+**Examples**:
 
-Key classes:
-- FourierBaseSolver: Base class implementing common Fourier-based calculations
-- RCWASolver: Implementation of the RCWA algorithm
-- RDITSolver: Eigendecomposition-free implementation of the R-DIT algorithm
-- SolverObserver: Interface for tracking solver progress
-- SolverSubjectMixin: Enables solvers to notify observers
-
-Helper functions:
-- create_solver: Factory function to create solver instances
-- create_solver_from_config: Creates solver from configuration dictionary or file
-- create_solver_from_builder: Creates solver using the builder pattern
-
-**References**:
-
-  - Huang et al., "Eigendecomposition-free inverse design of meta-optics devices,"
-  Opt. Express 32, 13986-13997 (2024)
-  - Huang et al., "Inverse Design of Photonic Structures Using Automatic Differentiable
-  Rigorous Diffraction Interface Theory," CLEO (2023)
+  Basic usage with RCWA:
+  
+  >>> import numpy as np
+  >>> import torch
+  >>> from torchrdit.solver import create_solver
+  >>> from torchrdit.constants import Algorithm
+  >>> from torchrdit.utils import create_material
+  >>>
+  >>> # Create a solver with RCWA algorithm
+  >>> solver = create_solver(
+  ...     algorithm=Algorithm.RCWA,
+  ...     lam0=np.array([1.55]),  # Wavelength in micrometers
+  ...     rdim=[512, 512],        # Real space grid dimensions
+  ...     kdim=[5, 5],            # Fourier space dimensions
+  ...     device="cuda"           # Use GPU acceleration
+  ... )
+  >>>
+  >>> # Create materials
+  >>> silicon = create_material(name="silicon", permittivity=11.7)
+  >>> sio2 = create_material(name="sio2", permittivity=2.25)
+  >>> solver.add_materials([silicon, sio2])
+  >>>
+  >>> # Define layers
+  >>> solver.add_layer(material_name="silicon", thickness=torch.tensor(0.2))
+  >>> solver.add_layer(material_name="sio2", thickness=torch.tensor(0.3))
+  >>>
+  >>> # Add a source with normal incidence and TE polarization
+  >>> source = solver.add_source(theta=0, phi=0, pte=1.0, ptm=0.0)
+  >>>
+  >>> # Run the solver
+  >>> result = solver.solve(source)
+  >>> print(f"Reflection: {result['REF'][0].item():.3f}, Transmission: {result['TRN'][0].item():.3f}") # reflection and transmission of the first wavelength
+  
+  Creating a patterned layer using a mask:
+  
+  >>> # Add a patterned layer
+  >>> solver.add_layer(material_name="silicon", thickness=torch.tensor(0.5), is_homogeneous=False)
+  >>>
+  >>> # Create a circular pattern
+  >>> mask = solver.get_circle_mask(center=(0, 0), radius=0.25)
+  >>>
+  >>> # Use the mask to define material distribution
+  >>> solver.update_er_with_mask(mask=mask, layer_index=2)
+  >>>
+  >>> # Solve again with the patterned layer
+  >>> result = solver.solve(source)
+  
+  Inverse design with automatic differentiation:
+  
+  >>> # Create a mask parameter with gradients enabled
+  >>> mask = solver.get_circle_mask(center=(0, 0), radius=0.25)
+  >>> mask = mask.to(torch.float32)
+  >>> mask.requires_grad = True
+  >>>
+  >>> # Configure the patterned layer with the mask
+  >>> solver.update_er_with_mask(mask=mask, layer_index=0)
+  >>>
+  >>> # Solve and compute gradient to maximize transmission
+  >>> result = solver.solve(source)
+  >>> (-result['TRN'][0]).backward()  # Maximize transmission of the first wavelength
+  >>>
+  >>> # Access gradients for optimization
+  >>> grad = mask.grad
+  >>> print(f"Mean gradient: {grad.abs().mean().item():.6f}")
+  
+  Keywords:
+  electromagnetic solver, RCWA, R-DIT, photonics, meta-optics, inverse design,
+  diffraction, Fourier optics, automatic differentiation, GPU acceleration,
+  nanophotonics, layered media, periodic structures, reflection, transmission,
+  gradient-based optimization, PyTorch, computational electromagnetics
 
 <a id="torchrdit.solver.SolverObserver"></a>
 
@@ -91,23 +147,54 @@ for monitoring the progress and state of solvers. Concrete observer
 implementations should inherit from this class and implement the update
 method to receive and process notifications from solvers.
 
-Typical event types include:
-- 'iteration_complete': Triggered after each iteration in iterative methods
-- 'layer_processed': Triggered when a layer has been processed
-- 'solve_started': Triggered when the solve process begins
-- 'solve_completed': Triggered when the solve process completes
+The Observer pattern allows for loose coupling between solvers and progress
+monitoring components, enabling flexible visualization and logging of solver
+progress without modifying the solver implementation.
 
-**Example**:
+**Notes**:
 
-    ```python
-    class ProgressObserver(SolverObserver):
-        def update(self, event_type: str, data: dict) -> None:
-            if event_type == 'iteration_complete':
-                print(f"Completed iteration {data['iteration']} with error {data['error']}")
+  This is an abstract interface. Use concrete implementations like
+  ConsoleProgressObserver or TqdmProgressObserver from the observers module.
+  
 
-    solver = RCWASolver(...)
-    solver.add_observer(ProgressObserver())
-    ```
+**Attributes**:
+
+  None
+  
+
+**Examples**:
+
+  Creating a custom observer:
+  
+  >>> from torchrdit.solver import SolverObserver, create_solver
+  >>> import time
+  >>>
+  >>> class TimingObserver(SolverObserver):
+  ...     def __init__(self):
+  ...         self.start_times = {}
+  ...         self.end_times = {}
+  ...
+  ...     def update(self, event_type, data):
+  ...         if event_type == "layer_started":
+  ...             layer = data.get("current", 0)
+  ...             self.start_times[layer] = time.time()
+  ...         elif event_type == "layer_completed":
+  ...             layer = data.get("current", 0)
+  ...             self.end_times[layer] = time.time()
+  ...             elapsed = self.end_times[layer] - self.start_times[layer]
+  ...             print(f"Layer {layer} processed in {elapsed:.3f} seconds")
+  >>>
+  >>> # Create a solver with the custom observer
+  >>> solver = create_solver()
+  >>> solver.add_observer(TimingObserver())
+  >>>
+  >>> # The observer will now receive notifications during solving
+  >>> source = solver.add_source(theta=0, phi=0, pte=1.0, ptm=0.0)
+  >>> result = solver.solve(source)
+  
+  Keywords:
+  observer pattern, progress tracking, monitoring, notification, event handling,
+  solver feedback, progress reporting, design pattern, interface
 
 <a id="torchrdit.solver.SolverObserver.update"></a>
 
@@ -125,11 +212,45 @@ notifications from the solver.
 
 **Arguments**:
 
-- `event_type` - The type of event that occurred (e.g., 'iteration_complete',
-  'layer_processed', 'solve_started', 'solve_completed')
-- `data` - Additional data related to the event. The exact contents depend
-  on the event_type, but typically include relevant information
-  about the solver's state at the time of the event.
+- `event_type` _str_ - The type of event that occurred. Common event types include:
+  - "calculation_starting": When the solve process begins
+  - "initializing_k_vectors": When setting up k-vectors
+  - "setting_up_matrices": When matrices are being prepared
+  - "processing_layers": When beginning to process all layers
+  - "layer_started": When processing a specific layer begins
+  - "layer_completed": When a layer's processing is finished
+  - "connecting_external_regions": When connecting external regions
+  - "calculating_fields": When calculating fields
+  - "assembling_final_data": When preparing final results
+  - "calculation_completed": When the solve process is finished
+  
+- `data` _dict_ - Additional data related to the event. Contents vary by event
+  type but may include:
+  - "mode": Solver mode (RCWA or RDIT)
+  - "n_freqs": Number of frequencies being solved
+  - "n_layers": Number of layers in the structure
+  - "current": Current layer or iteration index
+  - "total": Total number of items (e.g., layers)
+  - "progress": Percentage complete (0-100)
+  
+
+**Examples**:
+
+  >>> # Example implementation in a concrete observer class
+  >>> def update(self, event_type, data):
+  ...     if event_type == "calculation_starting":
+  ...         print(f"Starting calculation with {data.get('n_freqs')} wavelengths")
+  ...     elif event_type == "calculation_completed":
+  ...         print("Calculation finished!")
+  
+
+**Notes**:
+
+  This is an abstract method that should be overridden by concrete observer
+  classes. The default implementation does nothing.
+  
+  Keywords:
+  event handling, notification, callback, progress update, observer method
 
 <a id="torchrdit.solver.SolverSubjectMixin"></a>
 
@@ -147,24 +268,64 @@ and notify observers of events. Classes that inherit from this mixin
 can easily support observer notifications without reimplementing the
 observer management logic.
 
-The mixin handles:
-- Maintaining a list of registered observers
-- Adding and removing observers
-- Notifying all observers when events occur
+The Observer pattern enables solvers to report their progress to multiple
+observers (like console loggers, progress bars, or GUI components) without
+tight coupling to these visualization components.
 
-**Example**:
+**Attributes**:
 
-    ```python
-    class MySolver(BaseSolver, SolverSubjectMixin):
-        def __init__(self):
-            BaseSolver.__init__(self)
-            SolverSubjectMixin.__init__(self)
+- `_observers` _list_ - List of observer objects registered to receive notifications
+  
 
-        def solve(self):
-            self.notify_observers('solve_started', {'timestamp': time.time()})
-            # Solve logic here
-            self.notify_observers('solve_completed', {'result': result})
-    ```
+**Examples**:
+
+  Using SolverSubjectMixin in a custom class:
+  
+  >>> from torchrdit.solver import SolverSubjectMixin, SolverObserver
+  >>>
+  >>> class MyProcessingClass(SolverSubjectMixin):
+  ...     def __init__(self):
+  ...         SolverSubjectMixin.__init__(self)  # Initialize the observer list
+  ...
+  ...     def process_data(self, data):
+  ...         # Notify observers that processing is starting
+  ...         self.notify_observers('processing_started', {'data_size': len(data)})
+  ...
+  ...         # Do some processing
+  ...         result = []
+  ...         for i, item in enumerate(data):
+  ...             # Process the item
+  ...             result.append(item * 2)
+  ...
+  ...             # Notify observers of progress
+  ...             self.notify_observers('item_processed', {
+  ...                 'current': i + 1,
+  ...                 'total': len(data),
+  ...                 'progress': (i + 1) / len(data) * 100
+  ...             })
+  ...
+  ...         # Notify observers that processing is complete
+  ...         self.notify_observers('processing_completed', {'result_size': len(result)})
+  ...         return result
+  >>>
+  >>> # Create a simple observer to monitor progress
+  >>> class SimpleObserver(SolverObserver):
+  ...     def update(self, event_type, data):
+  ...         if event_type == 'processing_started':
+  ...             print(f"Starting to process {data['data_size']} items")
+  ...         elif event_type == 'item_processed':
+  ...             print(f"Progress: {data['progress']:.1f}%")
+  ...         elif event_type == 'processing_completed':
+  ...             print(f"Processing completed with {data['result_size']} results")
+  >>>
+  >>> # Use the observer with our processing class
+  >>> processor = MyProcessingClass()
+  >>> processor.add_observer(SimpleObserver())
+  >>> result = processor.process_data([1, 2, 3, 4, 5])
+  
+  Keywords:
+  observer pattern, subject, notification, progress tracking, design pattern,
+  event broadcasting, observer management, mixin, loose coupling
 
 <a id="torchrdit.solver.SolverSubjectMixin.__init__"></a>
 
@@ -178,6 +339,15 @@ Initialize the observer list.
 
 Creates an empty list to store observer objects. This method should be
 called in the constructor of any class that inherits from this mixin.
+
+**Examples**:
+
+  >>> class MyClass(SolverSubjectMixin):
+  ...     def __init__(self):
+  ...         SolverSubjectMixin.__init__(self)  # Initialize observer list
+  
+  Keywords:
+  initialization, observer list, constructor
 
 <a id="torchrdit.solver.SolverSubjectMixin.add_observer"></a>
 
@@ -194,7 +364,22 @@ If the observer is already registered, it will not be added again.
 
 **Arguments**:
 
-- `observer` - The observer object to add. Must implement the SolverObserver interface.
+- `observer` _SolverObserver_ - The observer object to add. Must implement
+  the SolverObserver interface with an update method.
+  
+
+**Examples**:
+
+  >>> # Create a solver and add an observer
+  >>> from torchrdit.solver import create_solver
+  >>> from torchrdit.observers import ConsoleProgressObserver
+  >>>
+  >>> solver = create_solver()
+  >>> observer = ConsoleProgressObserver()
+  >>> solver.add_observer(observer)
+  
+  Keywords:
+  register observer, add listener, subscribe, event notification
 
 <a id="torchrdit.solver.SolverSubjectMixin.remove_observer"></a>
 
@@ -211,7 +396,24 @@ If the observer is not in the list, no action is taken.
 
 **Arguments**:
 
-- `observer` - The observer object to remove.
+- `observer` _SolverObserver_ - The observer object to remove.
+  
+
+**Examples**:
+
+  >>> # Remove an observer from a solver
+  >>> from torchrdit.solver import create_solver
+  >>> from torchrdit.observers import ConsoleProgressObserver
+  >>>
+  >>> solver = create_solver()
+  >>> observer = ConsoleProgressObserver()
+  >>> solver.add_observer(observer)
+  >>>
+  >>> # Later, remove the observer
+  >>> solver.remove_observer(observer)
+  
+  Keywords:
+  unregister observer, remove listener, unsubscribe, notification management
 
 <a id="torchrdit.solver.SolverSubjectMixin.notify_observers"></a>
 
@@ -227,32 +429,45 @@ This method calls the update method on all registered observers,
 passing the event type and data to each observer. This is the main
 mechanism for broadcasting events to all observers.
 
-Common event types include:
-- 'solve_started': Triggered when solving begins
-- 'solve_completed': Triggered when solving completes
-- 'iteration_complete': Triggered after each iteration
-- 'layer_processed': Triggered when a layer has been processed
-
 **Arguments**:
 
-- `event_type` - The type of event that occurred. This is a string that
-  identifies the type of event, allowing observers to handle
-  different events differently.
-- `data` - Additional data related to the event (default: None). This is a
-  dictionary that contains event-specific information that might be
-  useful to observers, such as iteration counts, error values, or
-  timing information.
+- `event_type` _str_ - The type of event that occurred. This identifies
+  the type of event, allowing observers to handle different
+  events appropriately. Common event types include:
+  - "calculation_starting": When the solve process begins
+  - "layer_started": When beginning to process a layer
+  - "layer_completed": When a layer has been processed
+  - "calculation_completed": When solving is complete
+  
+- `data` _dict, optional_ - Additional data related to the event. This contains
+  event-specific information that might be useful to observers.
+  Default is an empty dictionary.
   
 
-**Example**:
+**Examples**:
 
-    ```python
-    # In a solver method
-    def solve(self):
-        self.notify_observers('solve_started', {'time': time.time()})
-        # Solving logic...
-        self.notify_observers('solve_completed', {'result': result})
-    ```
+  >>> # Example usage within a solver method
+  >>> def solve_layer(self, layer_index):
+  ...     # Notify observers that we're starting a layer
+  ...     self.notify_observers('layer_started', {
+  ...         'current': layer_index,
+  ...         'total': self.layer_manager.nlayer,
+  ...         'progress': layer_index / self.layer_manager.nlayer * 100
+  ...     })
+  ...
+  ...     # Process the layer
+  ...     # ...
+  ...
+  ...     # Notify observers that the layer is complete
+  ...     self.notify_observers('layer_completed', {
+  ...         'current': layer_index,
+  ...         'total': self.layer_manager.nlayer,
+  ...         'progress': (layer_index + 1) / self.layer_manager.nlayer * 100
+  ...     })
+  
+  Keywords:
+  broadcast event, notify listeners, event dispatch, observer notification,
+  progress reporting, event publishing
 
 <a id="torchrdit.solver.create_solver_from_config"></a>
 
@@ -270,38 +485,71 @@ This function creates a solver instance based on a configuration specified
 either as a dictionary or a path to a JSON/YAML configuration file. It uses
 the SolverBuilder pattern internally to construct the solver.
 
+The configuration can specify all solver parameters, including algorithm type,
+wavelengths, dimensions, materials, and device options. This provides a convenient
+way to store and reuse solver configurations across different simulations.
+
 **Arguments**:
 
-- `config` - Either a path to a configuration file (string) or a dictionary
-  containing the configuration parameters. The configuration should
-  specify all necessary parameters for the solver.
-- `flip` - Whether to flip the coordinate system (default: False). When True,
+- `config` _Union[str, Dict[str, Any]]_ - Either a path to a configuration file (string)
+  or a dictionary containing the configuration parameters. The configuration
+  should specify all necessary parameters for the solver, including:
+  - "algorithm": Algorithm type ("RCWA" or "RDIT")
+  - "wavelengths": List of wavelengths to simulate
+  - "lengthunit": Length unit (e.g., "um", "nm")
+  - "rdim": Real space dimensions [height, width]
+  - "kdim": Fourier space dimensions [kheight, kwidth]
+  - "device": Device to use (e.g., "cpu", "cuda")
+  
+- `flip` _bool, optional_ - Whether to flip the coordinate system. When True,
   the solver will use a flipped coordinate system, which can be useful
   for certain types of simulations or to match other software conventions.
+  Default is False.
   
 
 **Returns**:
 
-  A solver instance (either RCWASolver or RDITSolver) configured according
+  Union[RCWASolver, RDITSolver]: A solver instance configured according
   to the provided parameters.
   
 
-**Example**:
+**Examples**:
 
-    ```python
-    # From dictionary
-    config = {
-        'algorithm': 'RDIT',
-        'wavelengths': [1.55],
-        'lengthunit': 'um',
-        'rdim': [512, 512],
-        'kdim': [5, 5]
-    }
-    solver = create_solver_from_config(config)
+  Creating a solver from a dictionary configuration:
+  
+  >>> from torchrdit.solver import create_solver_from_config
+  >>> # Define a configuration dictionary
+  >>> config = {
+  ...     "algorithm": "RDIT",
+  ...     "wavelengths": [1.55],
+  ...     "length_unit": "um",
+  ...     "rdim": [512, 512],
+  ...     "kdim": [5, 5],
+  ...     "device": "cuda"
+  ... }
+  >>> solver = create_solver_from_config(config)
+  
+  Creating a solver from a JSON configuration file:
+  
+  >>> # Create a config file (config.json)
+  >>> # {
+  >>> #   "algorithm": "RCWA",
+  >>> #   "wavelengths": [1.31, 1.55],
+  >>> #   "length_unit": "um",
+  >>> #   "rdim": [256, 256],
+  >>> #   "kdim": [3, 3]
+  >>> # }
+  >>> solver = create_solver_from_config("config.json")
+  
 
-    # From file
-    solver = create_solver_from_config('my_config.json')
-    ```
+**Notes**:
+
+  This function is particularly useful for reproducible simulations or
+  when the simulation setup needs to be saved and restored later.
+  
+  Keywords:
+  configuration, JSON, YAML, file configuration, solver creation, parameter loading,
+  reproducible simulation, configuration file, solver setup
 
 <a id="torchrdit.solver.create_solver"></a>
 
@@ -318,7 +566,7 @@ def create_solver(
     materiallist: List[Any] = [],
     t1: torch.Tensor = torch.tensor([[1.0, 0.0]]),
     t2: torch.Tensor = torch.tensor([[0.0, 1.0]]),
-    is_use_FFF: bool = True,
+    is_use_FFF: bool = False,
     device: Union[str,
                   torch.device] = 'cpu') -> Union["RCWASolver", "RDITSolver"]
 ```
@@ -329,62 +577,112 @@ This is the main factory function for creating solver instances with custom
 parameters. It provides a convenient way to create a solver without having to
 directly instantiate the solver classes or use the builder pattern.
 
-By default, this function creates an R-DIT solver, which is TorchRDIT's
-eigendecomposition-free implementation offering up to 16.2× speedup compared
-to traditional RCWA-based methods. The R-DIT solver is recommended for inverse
-design applications due to its computational efficiency and stable gradients.
+The function creates either an RCWA solver (for traditional Rigorous Coupled-Wave
+Analysis) or an R-DIT solver (the eigendecomposition-free Rigorous Diffraction
+Interface Theory). By default, it creates an R-DIT solver, which offers significantly
+better performance for inverse design applications.
 
 **Arguments**:
 
-- `algorithm` - The algorithm to use for solving (RCWA or RDIT). Default is RDIT,
-  which is recommended for most applications, especially inverse design.
-- `precision` - Numerical precision to use (SINGLE or DOUBLE). Default is SINGLE.
-- `lam0` - Wavelength(s) to simulate, in the specified length unit. Default is [1.0].
-- `lengthunit` - The unit of length used in the simulation (e.g., 'um', 'nm').
-  Default is 'um' (micrometers).
-- `rdim` - Dimensions of the real space grid [height, width]. Default is [512, 512].
-- `kdim` - Dimensions in Fourier space [kheight, kwidth]. Default is [3, 3].
-  This determines the number of Fourier harmonics used.
-- `materiallist` - List of materials used in the simulation. Default is empty list.
-- `t1` - First lattice vector. Default is [[1.0, 0.0]] (unit vector in x-direction).
-- `t2` - Second lattice vector. Default is [[0.0, 1.0]] (unit vector in y-direction).
-- `is_use_FFF` - Whether to use Fast Fourier Factorization. Default is True.
-  This improves convergence for high-contrast material interfaces.
-- `device` - The device to run the solver on ('cpu', 'cuda', etc.). Default is 'cpu'.
-  For optimal performance, especially with the R-DIT solver, using 'cuda'
-  is highly recommended for GPU acceleration.
+- `algorithm` _Algorithm_ - The algorithm to use for solving. Options:
+  - Algorithm.RCWA: Traditional RCWA method
+  - Algorithm.RDIT: Eigendecomposition-free R-DIT method (default)
+  R-DIT is recommended for most applications, especially inverse design,
+  due to its superior computational efficiency and stable gradients.
+  
+- `precision` _Precision_ - Numerical precision to use. Options:
+  - Precision.SINGLE: Single precision (float32/complex64)
+  - Precision.DOUBLE: Double precision (float64/complex128, default)
+  Use double precision for higher accuracy at the cost of memory usage.
+  
+- `lam0` _np.ndarray_ - Wavelength(s) to simulate, in the specified length unit.
+  Can be a single value or an array of wavelengths. Default is [1.0].
+  
+- `lengthunit` _str_ - The unit of length used in the simulation. Common values:
+  - 'um': Micrometers (default)
+  - 'nm': Nanometers
+  All dimensions (wavelengths, thicknesses) are interpreted in this unit.
+  
+- `rdim` _List[int]_ - Dimensions of the real space grid [height, width].
+  Default is [512, 512]. Higher values provide more spatial resolution
+  but require more memory and computation time.
+  
+- `kdim` _List[int]_ - Dimensions in Fourier space [kheight, kwidth]. Default is [3, 3].
+  This determines the number of Fourier harmonics used in the simulation.
+  Higher values improve accuracy but significantly increase computation time.
+  
+- `materiallist` _List[Any]_ - List of materials used in the simulation. Can include
+  MaterialClass instances created with create_material().
+  Default is an empty list.
+  
+- `t1` _torch.Tensor_ - First lattice vector defining the unit cell geometry.
+  Default is [[1.0, 0.0]] (unit vector in x-direction).
+  
+- `t2` _torch.Tensor_ - Second lattice vector defining the unit cell geometry.
+  Default is [[0.0, 1.0]] (unit vector in y-direction).
+  
+- `is_use_FFF` _bool_ - Whether to use Fast Fourier Factorization. Default is False.
+  This improves convergence for high-contrast material interfaces
+  but adds computational overhead.
+  
+- `device` _Union[str, torch.device]_ - The device to run the solver on.
+  Options include 'cpu' (default) or 'cuda' for GPU acceleration.
+  For optimal performance, especially with the R-DIT solver,
+  using 'cuda' is highly recommended.
   
 
 **Returns**:
 
-  A solver instance (either RCWASolver or RDITSolver) configured according
+  Union[RCWASolver, RDITSolver]: A solver instance configured according
   to the provided parameters. The returned solver is fully differentiable,
-  enabling gradient-based optimization for inverse design tasks.
+  enabling gradient-based optimization for inverse design.
   
 
-**Example**:
+**Examples**:
 
-    ```python
-    # Create a basic R-DIT solver with default parameters
-    solver = create_solver()  # Default is R-DIT algorithm
+  Creating an R-DIT solver (recommended for inverse design):
+  
+  >>> import torch
+  >>> import numpy as np
+  >>> from torchrdit.solver import create_solver
+  >>> from torchrdit.constants import Algorithm, Precision
+  >>>
+  >>> # Create an R-DIT solver with GPU acceleration
+  >>> solver = create_solver(
+  ...     algorithm=Algorithm.RDIT,
+  ...     lam0=np.array([1.55]),  # Wavelength (μm)
+  ...     rdim=[512, 512],        # Real space resolution
+  ...     kdim=[5, 5],            # Fourier space harmonics
+  ...     device='cuda'           # Use GPU acceleration
+  ... )
+  
+  Creating an RCWA solver with non-rectangular lattice:
+  
+  >>> # Create an RCWA solver with a triangular lattice
+  >>> solver = create_solver(
+  ...     algorithm=Algorithm.RCWA,
+  ...     precision=Precision.DOUBLE,  # Use double precision
+  ...     lam0=np.array([0.8, 1.0, 1.2]),  # Multiple wavelengths
+  ...     t1=torch.tensor([[1.0, 0.0]]),
+  ...     t2=torch.tensor([[0.5, 0.866]]),  # 60-degree lattice
+  ...     rdim=[1024, 1024],
+  ...     kdim=[7, 7],
+  ...     device='cuda'
+  ... )
+  
 
-    # Create an R-DIT solver with custom settings for meta-optics design
-    solver = create_solver(
-        algorithm=Algorithm.RDIT,
-        lam0=np.array([1.55]),
-        rdim=[1024, 1024],
-        kdim=[5, 5],
-        device='cuda'  # Use GPU acceleration for faster computation
-    )
+**Notes**:
 
-    # Create an RCWA solver for comparison or specific use cases
-    solver = create_solver(
-        algorithm=Algorithm.RCWA,
-        lam0=np.array([1.55]),
-        rdim=[512, 512],
-        kdim=[3, 3]
-    )
-    ```
+  To optimize memory usage and performance:
+  1. Use the R-DIT algorithm (default) for inverse design applications
+  2. Use GPU acceleration (device='cuda') when available
+  3. Adjust rdim and kdim based on required accuracy and available memory
+  4. Use single precision for large simulations where memory is a concern
+  
+  Keywords:
+  solver creation, RCWA, R-DIT, factory function, electromagnetic simulation,
+  photonics, meta-optics, GPU acceleration, lattice vectors, Fourier harmonics,
+  numerical precision, wavelength, inverse design
 
 <a id="torchrdit.solver.FourierBaseSolver"></a>
 
@@ -394,31 +692,70 @@ design applications due to its computational efficiency and stable gradients.
 class FourierBaseSolver(Cell3D, SolverSubjectMixin)
 ```
 
-Base Class of Fourier Domain Solver.
+Base class for Fourier-based electromagnetic solvers.
 
 This class serves as the foundation for Fourier-based electromagnetic solvers,
 providing common functionality and interface for derived solver implementations
 such as RCWASolver and RDITSolver.
 
-The FourierBaseSolver implements the core computational methods for:
-- Setting up the simulation environment and parameters
-- Managing the layer stack and material properties
-- Computing Fourier transforms and harmonic expansions
-- Constructing matrices for electromagnetic field calculation
-- Calculating S-matrices for multilayer structures
-- Computing reflection and transmission coefficients
-- Determining field distributions
-- Calculating diffraction efficiencies
+FourierBaseSolver implements core computational methods for electromagnetic
+simulations of layered structures with periodic boundary conditions. It handles
+the setup of computational grids, material properties, layer stacks, and the
+calculation of optical responses (reflection, transmission, field distributions)
+using Fourier-based methods.
 
-This class inherits from Cell3D to manage the geometric and material properties
-of the structure, and SolverSubjectMixin to enable observer notifications
-during the solving process.
+**Attributes**:
+
+- `tcomplex` _torch.dtype_ - Complex data type used for calculations.
+- `tfloat` _torch.dtype_ - Float data type used for calculations.
+- `tint` _torch.dtype_ - Integer data type used for calculations.
+- `nfloat` _np.dtype_ - NumPy float data type for compatibility.
+- `device` _Union[str, torch.device]_ - Device used for computation ('cpu' or 'cuda').
+- `rdim` _List[int]_ - Dimensions in real space [height, width].
+- `kdim` _List[int]_ - Dimensions in k-space [kheight, kwidth].
+- `shapes` _ShapeGenerator_ - Generator for creating shape masks.
+- `layer_manager` _LayerManager_ - Manager for handling material layers.
+  
 
 **Notes**:
 
   This is an abstract base class and should not be instantiated directly.
   Use RCWASolver or RDITSolver for concrete implementations, or the
   create_solver() function to create an appropriate solver instance.
+  
+
+**Examples**:
+
+  Although FourierBaseSolver should not be used directly, here's how to
+  use its derived classes:
+  
+  >>> import numpy as np
+  >>> import torch
+  >>> from torchrdit.solver import create_solver
+  >>> from torchrdit.constants import Algorithm
+  >>> from torchrdit.utils import create_material
+  >>>
+  >>> # Create a derived solver (RCWA)
+  >>> solver = create_solver(
+  ...     algorithm=Algorithm.RCWA,
+  ...     lam0=np.array([1.55]),
+  ...     rdim=[512, 512],
+  ...     kdim=[5, 5]
+  ... )
+  >>>
+  >>> # Add materials and layers
+  >>> silicon = create_material(name="Si", permittivity=11.7)
+  >>> solver.add_materials([silicon])
+  >>> solver.add_layer(material_name="Si", thickness=torch.tensor(0.5))
+  >>>
+  >>> # Set up a source and solve
+  >>> source = solver.add_source(theta=0, phi=0, pte=1.0, ptm=0.0)
+  >>> result = solver.solve(source)
+  
+  Keywords:
+  base class, Fourier solver, RCWA, R-DIT, electromagnetic simulation,
+  photonics, meta-optics, periodic structures, Fourier transform,
+  diffraction, layered media
 
 <a id="torchrdit.solver.FourierBaseSolver.algorithm"></a>
 
@@ -489,11 +826,12 @@ def add_source(theta: float,
                norm_te_dir: str = 'y') -> dict
 ```
 
-Create and return a source configuration for the incident electromagnetic wave.
+Configure the incident electromagnetic wave source.
 
-This method configures the incident electromagnetic wave source for simulation.
-The source is defined by its incident angles and polarization components.
-The returned dictionary can be passed directly to the solve() method.
+This method creates and returns a source configuration for the incident
+electromagnetic wave. The source is defined by its incident angles and
+polarization components. The returned dictionary can be passed directly
+to the solve() method.
 
 The incident wave direction is specified using spherical coordinates:
 - theta: Polar angle measured from the z-axis (0° = normal incidence)
@@ -501,47 +839,87 @@ The incident wave direction is specified using spherical coordinates:
 
 The polarization is specified using TE (transverse electric) and TM
 (transverse magnetic) components. These can be complex values to represent
-phase differences between the components.
+phase differences between polarization components.
 
 **Arguments**:
 
-- `theta` - Incident angle (polar angle) in degrees. 0° corresponds to normal
-  incidence along the z-axis, 90° corresponds to grazing incidence
-  in the xy-plane.
-- `phi` - Azimuthal angle in degrees, measured in the xy-plane from the x-axis.
-  0° corresponds to the x-axis, 90° corresponds to the y-axis.
-- `pte` - TE polarization amplitude (complex value). The TE component has its
-  electric field perpendicular to the plane of incidence.
-- `ptm` - TM polarization amplitude (complex value). The TM component has its
-  magnetic field perpendicular to the plane of incidence.
-- `norm_te_dir` - Direction of normal component for TE wave ('x', 'y', or 'z').
+- `theta` _float_ - Incident angle (polar angle) in radians.
+  0 corresponds to normal incidence along the z-axis.
+  π/2 corresponds to grazing incidence in the xy-plane.
+  
+- `phi` _float_ - Azimuthal angle in radians, measured in the xy-plane.
+  0 corresponds to the x-axis.
+  π/2 corresponds to the y-axis.
+  
+- `pte` _float_ - TE polarization amplitude (can be complex).
+  The TE component has its electric field perpendicular to the plane of incidence.
+  
+- `ptm` _float_ - TM polarization amplitude (can be complex).
+  The TM component has its magnetic field perpendicular to the plane of incidence.
+  
+- `norm_te_dir` _str, optional_ - Direction of normal component for TE wave.
+- `Options` - 'x', 'y', or 'z'.
   This defines the reference direction for the TE polarization.
   Default is 'y', meaning the TE component is perpendicular to
-  the y-axis.
+  the y-axis for normal incidence.
   
 
 **Returns**:
 
-  Dictionary containing source parameters that can be passed to the solve() method:
-  - 'theta': Polar angle in degrees
-  - 'phi': Azimuthal angle in degrees
+- `dict` - Source configuration dictionary that can be passed to the solve() method,
+  containing:
+  - 'theta': Polar angle in radians
+  - 'phi': Azimuthal angle in radians
   - 'pte': TE polarization amplitude
   - 'ptm': TM polarization amplitude
   - 'norm_te_dir': Direction of normal component for TE wave
   
 
-**Example**:
+**Examples**:
 
-    ```python
-    # Normal incidence with pure TE polarization
-    source = solver.add_source(theta=0, phi=0, pte=1.0, ptm=0.0)
+  Normal incidence with pure TE polarization:
+  
+  >>> import numpy as np
+  >>> from torchrdit.solver import create_solver
+  >>>
+  >>> solver = create_solver()
+  >>> source = solver.add_source(theta=0, phi=0, pte=1.0, ptm=0.0)
+  >>> result = solver.solve(source)
+  
+  45-degree incidence with mixed polarization:
+  
+  >>> import numpy as np
+  >>> # Convert degrees to radians
+  >>> theta_rad = 45 * np.pi / 180
+  >>> # Create source with 45-degree incidence and equal TE/TM components
+  >>> source = solver.add_source(
+  ...     theta=theta_rad,
+  ...     phi=0,
+  ...     pte=0.7071,
+  ...     ptm=0.7071
+  ... )
+  
+  Normal incidence with circular polarization:
+  
+  >>> import numpy as np
+  >>> # Create source with circular polarization (90° phase shift between components)
+  >>> source = solver.add_source(
+  ...     theta=0,
+  ...     phi=0,
+  ...     pte=1.0,
+  ...     ptm=1.0j  # 90° phase shift
+  ... )
+  
 
-    # 45-degree incidence with mixed polarization
-    source = solver.add_source(theta=45, phi=0, pte=0.7071, ptm=0.7071)
+**Notes**:
 
-    # Use the source in a solve operation
-    result = solver.solve(source)
-    ```
+  The convention used in TorchRDIT defines the TE polarization as having
+  the electric field perpendicular to the plane of incidence, and the TM
+  polarization as having the magnetic field perpendicular to the plane of incidence.
+  
+  Keywords:
+  source, incident wave, polarization, TE, TM, plane wave, incidence angle,
+  azimuthal angle, polar angle, spherical coordinates, circular polarization
 
 <a id="torchrdit.solver.FourierBaseSolver.solve"></a>
 
@@ -551,113 +929,119 @@ phase differences between the components.
 def solve(source: dict, **kwargs) -> dict
 ```
 
-Solve the electromagnetic problem using the configured algorithm.
+Solve the electromagnetic problem for the configured structure.
 
-This is the main entry point for running simulations. The function prepares
-the parameters, performs validation, and executes the electromagnetic calculation
-for all specified wavelengths. It calculates reflection/transmission coefficients,
-diffraction efficiencies, and field distributions.
+This is the main entry point for running simulations. The function computes
+the electromagnetic response of the configured structure for the specified
+source and wavelengths. It calculates reflection/transmission coefficients,
+diffraction efficiencies, and optionally field distributions.
 
 The solver handles all aspects of the calculation, including:
 - Setting up k-vectors based on incident angles
-- Computing layer eigenmodes and eigenvalues
+- Computing Fourier harmonics for structured layers
 - Building the S-matrix for the entire structure
-- Calculating fields in each layer
-- Computing diffraction efficiencies
+- Calculating fields and efficiencies
 
-The TorchRDIT implementation is fully differentiable, enabling gradient-based
-optimization for inverse design of photonic structures. This makes it suitable
-for integration with optimization frameworks, neural networks, and topology
-optimization techniques.
-
-Before calling solve(), you should:
-1. Configure the solver with appropriate parameters
-2. Define your material layers using add_layer() and related methods
-3. Set up your source using add_source()
+The implementation is fully differentiable, enabling gradient-based
+optimization for inverse design of photonic structures. You can use
+automatic differentiation through the solve operation to compute
+gradients with respect to any tensor parameters (masks, thicknesses, etc.)
+that have requires_grad=True.
 
 **Arguments**:
 
-- `source` - Source configuration dictionary containing the incident wave parameters.
-  This should be created using the add_source() method, which returns
-  a properly formatted source dictionary with:
-  - 'theta': Polar angle of incidence (in degrees)
-  - 'phi': Azimuthal angle of incidence (in degrees)
+- `source` _dict_ - Source configuration dictionary containing the incident wave
+  parameters. This should be created using the add_source() method,
+  with the following keys:
+  - 'theta': Polar angle of incidence (in radians)
+  - 'phi': Azimuthal angle of incidence (in radians)
   - 'pte': Complex amplitude of the TE polarization component
   - 'ptm': Complex amplitude of the TM polarization component
+  - 'norm_te_dir': Direction of normal component for TE wave (default: 'y')
   
-- `**kwargs` - Additional parameters that may be required by specific solvers or to
-  customize the solution process:
-  - 'compute_fields': Whether to compute field distributions (default: False)
-  - 'compute_modes': Whether to return mode information (default: False)
-  - 'store_matrices': Whether to store system matrices (default: False)
-  - 'return_all': Whether to return all calculation results (default: False)
+- `**kwargs` - Additional keyword arguments to customize the solution process:
+  Default is False. If True, electric and magnetic field components
+  will be computed and returned.
+  - 'compute_modes' (bool): Whether to compute and return mode information
+  Default is False.
+  - 'store_matrices' (bool): Whether to store system matrices
+  Default is False. Setting to True increases memory usage but
+  can be useful for debugging.
+  - 'return_all' (bool): Whether to return all intermediate results
+  Default is False. Setting to True increases memory usage.
   
 
 **Returns**:
 
-  Dictionary containing the solution results with keys:
-  - 'R': Reflection coefficients for each diffraction order and wavelength
-  - 'T': Transmission coefficients for each diffraction order and wavelength
-  - 'R_total': Total reflection efficiency for each wavelength
-  - 'T_total': Total transmission efficiency for each wavelength
-  - 'wavelengths': List of wavelengths solved
-  - 'kx_inc': x-component of incident k-vector
-  - 'ky_inc': y-component of incident k-vector
-  - 'kz_inc': z-component of incident k-vector
-  - 'theta': Incident polar angle (degrees)
-  - 'phi': Incident azimuthal angle (degrees)
-  - 'fields': Field distributions (if compute_fields=True)
-  - 'modes': Mode information (if compute_modes=True)
-  - 'matrices': System matrices (if store_matrices=True)
+- `dict` - A dictionary containing the solution results with keys:
+  - 'smat_structure': (Dict (subkeys: 'S11', 'S12', 'S21', 'S22'), dimensions of each subkey (torch.Tensor): (n_freqs, 2*n_harmonics, 2*n_harmonics)) Scattering matrix for the entire structure.
+  - 'smat_layers': (Dict (subkeys: 'S11', 'S12', 'S21', 'S22'), dimensions of each subkey (torch.Tensor): (n_freqs, 2*n_harmonics, 2*n_harmonics)) Scattering matrices for individual layers.
+  - 'rx', 'ry', 'rz': (torch.Tensor), dimensions: (n_freqs, kdim[0], kdim[1]) Reflection field components in x, y, z directions.
+  - 'tx', 'ty', 'tz': (torch.Tensor), dimensions: (n_freqs, kdim[0], kdim[1]) Transmission field components in x, y, z directions.
+  - 'RDE': (torch.Tensor), dimensions: (n_freqs, kdim[0], kdim[1]) Reflection diffraction efficiencies for each diffraction order.
+  - 'TDE': (torch.Tensor), dimensions: (n_freqs, kdim[0], kdim[1]) Transmission diffraction efficiencies for each diffraction order.
+  - 'REF': (torch.Tensor), dimensions: (n_freqs) Total reflection efficiencies for each wavelength.
+  - 'TRN': (torch.Tensor), dimensions: (n_freqs) Total transmission efficiencies for each wavelength.
+  - 'kzref': (torch.Tensor), dimensions: (n_freqs, kdim[0]*kdim[1]) z-components of k-vectors in reflection region.
+  - 'kztrn': (torch.Tensor), dimensions: (n_freqs, kdim[0]*kdim[1]) z-components of k-vectors in transmission region.
+  - 'kinc': (torch.Tensor), dimensions: (n_freqs, 3) Incident k-vector components.
+  - 'kx': (torch.Tensor), dimensions: (kdim[0], kdim[1]) x-components of k-vectors.
+  - 'ky': (torch.Tensor), dimensions: (kdim[0], kdim[1]) y-components of k-vectors.
   
 
-**Example**:
+**Examples**:
 
-    ```python
-    # Create and configure solver
-    solver = create_solver(algorithm=Algorithm.RDIT, 
-                          lam0=np.array([1.55]),
-                          rdim=[512, 512], 
-                          kdim=[3, 3],
-                          device='cuda')
+  Basic usage:
+  
+  >>> import numpy as np
+  >>> from torchrdit.solver import create_solver
+  >>> from torchrdit.constants import Algorithm
+  >>>
+  >>> # Create a solver and set up structure
+  >>> solver = create_solver(algorithm=Algorithm.RCWA)
+  >>> # ... add materials and layers here ...
+  >>>
+  >>> # Define source with normal incidence and TE polarization
+  >>> source = solver.add_source(theta=0, phi=0, pte=1.0, ptm=0.0)
+  >>>
+  >>> # Solve and get results
+  >>> result = solver.solve(source)
+  >>> print(f"Reflection: {result['REF'][0].item():.4f}") # reflection efficiency of the first wavelength
+  >>> print(f"Transmission: {result['TRN'][0].item():.4f}") # transmission efficiency of the first wavelength
+  
+  Gradient-based optimization:
+  
+  >>> import torch
+  >>>
+  >>> # Create a mask parameter with gradients enabled
+  >>> mask = solver.get_circle_mask(center=(0, 0), radius=0.25)
+  >>> mask = mask.to(torch.float32)
+  >>> mask.requires_grad = True
+  >>>
+  >>> # Configure the patterned layer with the mask
+  >>> solver.update_er_with_mask(mask=mask, layer_index=0)
+  >>>
+  >>> # Solve and compute gradient to maximize transmission
+  >>> result = solver.solve(source)
+  >>> (-result['TRN'][0]).backward()  # Maximize transmission
+  >>>
+  >>> # Access gradients for optimization
+  >>> grad = mask.grad
+  
 
-    # Add layers to the solver
-    solver.add_layer(thickness=0.5, material='Air')
-    solver.add_layer(thickness=0.2, material='Si')
-    solver.add_layer(thickness=1.0, material='SiO2')
+**Notes**:
 
-    # Set up the source
-    source = solver.add_source(theta=45, phi=0, pte=1.0, ptm=0.0)
-
-    # Run the solver
-    result = solver.solve(source, compute_fields=True)
-
-    # Get reflection efficiency
-    R_total = result['R_total']
-
-    # For inverse design using automatic differentiation
-    import torch.optim as optim
-
-    # Define parameters to optimize (example: layer thickness)
-    thickness = torch.nn.Parameter(torch.tensor(0.2))
-    optimizer = optim.Adam([thickness], lr=0.01)
-
-    def forward():
-        # Update the layer with current parameters
-        solver.update_layer_thickness(layer_index=1, thickness=thickness)
-        # Solve and compute loss (e.g., maximize transmission at target wavelength)
-        result = solver.solve(source)
-        loss = -result['T_total'][0]  # Negative because we want to maximize
-        return loss
-
-    # Optimization loop
-    for i in range(100):
-        optimizer.zero_grad()
-        loss = forward()
-        loss.backward()  # Automatic differentiation
-        optimizer.step()
-        print(f"Iteration {i}, Loss: {loss.item()}")
-    ```
+  Before calling solve(), you should:
+  1. Configure the solver with appropriate parameters
+  2. Define materials using add_materials()
+  3. Create layers using add_layer()
+  4. Set up patterned layers using update_er_with_mask() if needed
+  5. Create a source using add_source()
+  
+  Keywords:
+  electromagnetic simulation, Maxwell's equations, diffraction, reflection,
+  transmission, efficiency, automatic differentiation, gradient,
+  inverse design, field computation, optimization, differentiable simulation
 
 <a id="torchrdit.solver.FourierBaseSolver.update_er_with_mask"></a>
 

@@ -18,6 +18,8 @@ The documentation is generated automatically using pydoc-markdown. To update it:
 - **Cell.md**: Documentation for the cell module
 - **Layers.md**: Documentation for the layers module
 - **Materials.md**: Documentation for the materials module
+- **Observers.md**: Documentation for the observers module
+- **Shapes.md**: Documentation for the shapes module
 - **Solver.md**: Documentation for the solver module
 - **Utils.md**: Documentation for utility functions
 - **Visualization.md**: Documentation for visualization tools
@@ -56,7 +58,7 @@ def calculate_field(mesh, material_properties, frequency):
     This function solves Maxwell's equations using the FDTD method.
     The governing equation is:
     
-    ∇ × (∇ × E) - k₀²εᵣE = 0
+    ∇ x (∇ x E) - k₀²εᵣE = 0
     
     where k₀ is the wavenumber and εᵣ is the relative permittivity.
     

@@ -15,6 +15,8 @@
   - [Cell](Cell)
   - [Layers](Layers)
   - [Materials](Materials)
+  - [Observers](Observers)
+  - [Shapes](Shapes)
   - [Solver](Solver)
   - [Utils](Utils)
   - [Visualization](Visualization)

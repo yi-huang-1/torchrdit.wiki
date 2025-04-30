@@ -48,7 +48,6 @@ builder.with_precision(Precision.DOUBLE)
 builder.with_real_dimensions([512, 512])
 builder.with_k_dimensions([9, 9])
 builder.with_wavelengths(np.array([1550 * nm]))
-builder.with_fff(True)  # Use Fast Fourier Factorization
 
 # Create materials
 material_si = create_material(name='Silicon', permittivity=12.25)  # n=3.5 for silicon
@@ -103,7 +102,6 @@ device = (tr.solver.get_solver_builder()
     .with_real_dimensions([512, 512])
     .with_k_dimensions([9, 9])
     .with_wavelengths([1550e-3])  # in μm
-    .with_fff(True)
     .build())
 
 # Continue with simulation setup...
