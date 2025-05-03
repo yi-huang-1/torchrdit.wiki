@@ -1,11 +1,3 @@
----
-title: "Progress Tracking and Reporting"
-category: "Utility Components"
-tags: ["progress", "monitoring", "feedback", "observer pattern", "console", "progress bar"]
-related: ["Solver"]
-complexity: "beginner"
----
-
 # Observer Module
 
 ## Overview

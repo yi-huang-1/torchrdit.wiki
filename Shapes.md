@@ -1,11 +1,3 @@
----
-title: "Shape Generation"
-category: "Core Components"
-tags: ["shapes", "mask", "geometry", "photonics"]
-related: ["Solver", "Layers"]
-complexity: "intermediate"
----
-
 # Shape Generation Module
 
 ## Overview

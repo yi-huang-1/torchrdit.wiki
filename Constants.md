@@ -1,11 +1,3 @@
----
-title: "Constants and Enumerations"
-category: "Core Components"
-tags: ["constants", "enumerations", "physical constants", "units", "algorithms", "precision"]
-related: ["Solver", "Materials"]
-complexity: "beginner"
----
-
 # Constants Module
 
 ## Overview

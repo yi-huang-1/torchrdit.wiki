@@ -1,11 +1,3 @@
----
-title: "Simulation Results"
-category: "Core Components"
-tags: ["results", "dataclass", "simulation", "fields", "diffraction"]
-related: ["Solver", "Algorithm"]
-complexity: "intermediate"
----
-
 # Results Module
 
 ## Overview

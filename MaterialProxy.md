@@ -1,11 +1,3 @@
----
-title: "Material Data Handling"
-category: "Core Components"
-tags: ["materials", "unit conversion", "data loading", "proxy pattern", "permittivity", "dispersion"]
-related: ["Materials", "Constants"]
-complexity: "intermediate"
----
-
 # Material Proxy Module
 
 ## Overview
