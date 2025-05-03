@@ -16,9 +16,12 @@ The documentation is generated automatically using pydoc-markdown. To update it:
 - **Algorithm.md**: Documentation for the algorithm module
 - **Builder.md**: Documentation for the builder module
 - **Cell.md**: Documentation for the cell module
+- **Constants.md**: Documentation for physical constants and enumerations
 - **Layers.md**: Documentation for the layers module
 - **Materials.md**: Documentation for the materials module
+- **MaterialProxy.md**: Documentation for the material data proxy and unit conversion
 - **Observers.md**: Documentation for the observers module
+- **Results.md**: Documentation for the results module
 - **Shapes.md**: Documentation for the shapes module
 - **Solver.md**: Documentation for the solver module
 - **Utils.md**: Documentation for utility functions
@@ -64,9 +67,11 @@ def calculate_field(mesh, material_properties, frequency):
     
     Examples
     --------
-    >>> mesh = create_rectangular_mesh(0.1, 10, 10, 10)
-    >>> props = {'epsilon': 1.0, 'mu': 1.0, 'sigma': 0.0}
-    >>> E = calculate_field(mesh, props, 1e9)
+    ```python
+    mesh = create_rectangular_mesh(0.1, 10, 10, 10)
+    props = {'epsilon': 1.0, 'mu': 1.0, 'sigma': 0.0}
+    E = calculate_field(mesh, props, 1e9)
+    ```
     """
 ```
 

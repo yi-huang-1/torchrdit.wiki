@@ -148,10 +148,10 @@ display_fitted_permittivity(device, fig_ax=axes)
 mask.requires_grad = True
 
 # Solve and calculate efficiencies
-data = device.solve(src)
+data = device.solve(src) # SolverResults object
 
 # Compute backward pass for optimization
-torch.sum(data['TRN'][0]).backward()
+torch.sum(data.transmission[0]).backward()
 
 # Access gradients
 print(f"The gradient with respect to the mask is {torch.mean(mask.grad)}")

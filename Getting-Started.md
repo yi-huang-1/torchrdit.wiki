@@ -80,11 +80,14 @@ source = device.add_source(
 )
 
 # Run the simulation
-results = device.solve(source)
+results = device.solve(source) # SolverResults object
 
 # Extract the results
-print(f"Transmission: {results['TRN'][0] * 100:.2f}%")
-print(f"Reflection: {results['REF'][0] * 100:.2f}%")
+print(f"Transmission: {results.transmission * 100:.2f}%")
+print(f"Reflection: {results.reflection * 100:.2f}%")
+                
+print("Phase of the transmission field x-component: ", torch.angle(results.transmission_field.x))
+print("Phase of the reflection field x-component: ", torch.angle(results.reflection_field.x))
 ```
 
 ## Using the Fluent Interface
@@ -128,10 +131,10 @@ One of the key features of TorchRDIT is its support for automatic differentiatio
 mask.requires_grad = True
 
 # Run simulation
-results = device.solve(source)
+results = device.solve(source) # SolverResults object
 
 # Backpropagate to compute gradients
-target_value = results['TRN'][0]
+target_value = results.transmission[0]
 target_value.backward()
 
 # Access gradients

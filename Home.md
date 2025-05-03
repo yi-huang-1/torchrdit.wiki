@@ -22,9 +22,12 @@ Welcome to the `TorchRDIT` documentation. `TorchRDIT` is an advanced software pa
 - [Algorithm Module](Algorithm) - Implementation of electromagnetic solvers
 - [Builder Module](Builder) - Fluent API for creating simulations
 - [Cell Module](Cell) - Cell geometry definitions
+- [Constants Module](Constants) - Physical constants and enumerations
 - [Layers Module](Layers) - Layer definitions and operations
 - [Materials Module](Materials) - Material property definitions
+- [Material Proxy Module](MaterialProxy) - Material data handling and unit conversion
 - [Observers Module](Observers) - Progress tracking and reporting
+- [Results Module](Results) - Structured data containers for simulation results
 - [Shapes Module](Shapes) - Shape generation for photonic structures
 - [Solver Module](Solver) - Core solver functionality
 - [Utils](Utils) - Utility functions

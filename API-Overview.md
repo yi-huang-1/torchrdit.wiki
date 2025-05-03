@@ -14,7 +14,7 @@ Rigorous Diffraction Interface Theory (R-DIT). It provides a GPU-accelerated
 and fully differentiable framework powered by PyTorch, enabling efficient 
 optimization of photonic structures.
 
-This package achieves up to 16.2× speedup compared to traditional inverse design 
+This package achieves up to 16.2x speedup compared to traditional inverse design 
 methods based on Rigorous Coupled-Wave Analysis (RCWA). By integrating differentiable 
 R-DIT with topology optimization techniques and neural networks, TorchRDIT facilitates 
 the design of complex meta-optics devices.
@@ -23,11 +23,15 @@ Key modules:
 - solver: Core electromagnetic solvers (RCWA and R-DIT)
 - algorithm: Algorithm implementations for field calculations
 - materials: Material property definitions and management
+- material_proxy: Material data loading and processing
+- constants: Physical constants and unit conversion utilities
 - cell: Geometric cell definitions for simulations
 - layers: Layer management for multilayer structures
 - utils: Utility functions for calculations
 - viz: Visualization tools for results
 - builder: Builder pattern implementation for solver creation
+- shapes: Shape generation for photonic structures
+- observers: Observer pattern implementation for progress tracking
 
 For more information, see:
 - Huang et al., "Eigendecomposition-free inverse design of meta-optics devices," 

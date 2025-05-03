@@ -62,12 +62,12 @@ require tensor inputs, ensuring type safety at runtime.
 
 **Example**:
 
-    ```python
-    @tensor_params_check(check_start_index=1, check_stop_index=3)
-    def add_tensors(self, a, b, c, d=None):
-        # This will check that parameters a, b, and c are tensors
-        return a + b + c
-    ```
+```python
+@tensor_params_check(check_start_index=1, check_stop_index=3)
+def add_tensors(self, a, b, c, d=None):
+    # This will check that parameters a, b, and c are tensors
+    return a + b + c
+```
 
 <a id="torchrdit.utils.EigComplex"></a>
 
@@ -92,17 +92,17 @@ eigendecomposition with other numerical approaches for improved efficiency.
 
 **Example**:
 
-    ```python
-    # Apply differentiable eigendecomposition to a complex matrix
-    eigen_values, eigen_vectors = EigComplex.apply(complex_matrix)
+```python
+# Apply differentiable eigendecomposition to a complex matrix
+eigen_values, eigen_vectors = EigComplex.apply(complex_matrix)
 
-    # Use the results in a differentiable computation
-    result = torch.matmul(eigen_vectors, torch.diag(eigen_values))
+# Use the results in a differentiable computation
+result = torch.matmul(eigen_vectors, torch.diag(eigen_values))
 
-    # Backward pass will compute gradients through the eigendecomposition
-    loss = compute_loss(result)
-    loss.backward()
-    ```
+# Backward pass will compute gradients through the eigendecomposition
+loss = compute_loss(result)
+loss.backward()
+```
 
 <a id="torchrdit.utils.EigComplex.forward"></a>
 
@@ -218,20 +218,20 @@ from a file containing wavelength or frequency-dependent properties.
 
 **Example**:
 
-    ```python
-    # Create simple materials with constant properties
-    air = create_material(name='air', permittivity=1.0)
-    silicon = create_material(name='silicon', permittivity=11.7)
+```python
+# Create simple materials with constant properties
+air = create_material(name='air', permittivity=1.0)
+silicon = create_material(name='silicon', permittivity=11.7)
 
-    # Create a dispersive material from data file
-    gold = create_material(
-        name='gold',
-        dielectric_dispersion=True,
-        user_dielectric_file='gold_data.txt',
-        data_format='wl-nk',
-        data_unit='um'
-    )
-    ```
+# Create a dispersive material from data file
+gold = create_material(
+    name='gold',
+    dielectric_dispersion=True,
+    user_dielectric_file='gold_data.txt',
+    data_format='wl-nk',
+    data_unit='um'
+)
+```
 
 <a id="torchrdit.utils.blockmat2x2"></a>
 
@@ -272,22 +272,22 @@ relate forward and backward propagating waves.
 
 **Example**:
 
-    ```python
-    # Create four 2×2 matrices
-    A = torch.tensor([[1, 2], [3, 4]])
-    B = torch.tensor([[5, 6], [7, 8]])
-    C = torch.tensor([[9, 10], [11, 12]])
-    D = torch.tensor([[13, 14], [15, 16]])
+```python
+# Create four 2x2 matrices
+A = torch.tensor([[1, 2], [3, 4]])
+B = torch.tensor([[5, 6], [7, 8]])
+C = torch.tensor([[9, 10], [11, 12]])
+D = torch.tensor([[13, 14], [15, 16]])
 
-    # Combine them into a block matrix
-    block_matrix = blockmat2x2([[A, B], [C, D]])
+# Combine them into a block matrix
+block_matrix = blockmat2x2([[A, B], [C, D]])
 
-    # Result is a 4×4 matrix:
-    # [[1, 2, 5, 6],
-    #  [3, 4, 7, 8],
-    #  [9, 10, 13, 14],
-    #  [11, 12, 15, 16]]
-    ```
+# Result is a 4x4 matrix:
+# [[1, 2, 5, 6],
+#  [3, 4, 7, 8],
+#  [9, 10, 13, 14],
+#  [11, 12, 15, 16]]
+```
 
 <a id="torchrdit.utils.init_smatrix"></a>
 
@@ -418,12 +418,13 @@ optimization to enforce minimum feature sizes and improve manufacturability.
 
 **Examples**:
 
-  >>> import torch
-  >>> from torchrdit.utils import operator_blur
-  >>> input_tensor = torch.rand(1, 1, 32, 32)
-  >>> blurred = operator_blur(input_tensor, radius=3, num_blur=2)
-  >>> blurred.shape
-  torch.Size([1, 1, 32, 32])
+```python
+import torch
+from torchrdit.utils import operator_blur
+input_tensor = torch.rand(1, 1, 32, 32)
+blurred = operator_blur(input_tensor, radius=3, num_blur=2)
+blurred.shape  # Returns torch.Size([1, 1, 32, 32])
+```
   
 
 **Notes**:
@@ -479,12 +480,14 @@ The projection function is defined as:
 
 **Examples**:
 
-  >>> import torch
-  >>> from torchrdit.utils import operator_proj
-  >>> input_tensor = torch.rand(10, 10)  # Random values between 0 and 1
-  >>> binary_result = operator_proj(input_tensor, beta=200)
-  >>> print(binary_result)
-  >>> # Values will be pushed closer to 0 or 1
+```python
+import torch
+from torchrdit.utils import operator_proj
+input_tensor = torch.rand(10, 10)  # Random values between 0 and 1
+binary_result = operator_proj(input_tensor, beta=200)
+print(binary_result)
+# Values will be pushed closer to 0 or 1
+```
   
 
 **Notes**:
@@ -553,12 +556,14 @@ are important.
 
 **Examples**:
 
-  >>> import torch
-  >>> from torchrdit.utils import blur_filter
-  >>> design = torch.rand(1, 1, 64, 64)  # Initial random design
-  >>> filtered = blur_filter(design, radius=3, num_blur=2, beta=150)
-  >>> print(filtered)
-  >>> # Result will have smoother features and more binary values
+```python
+import torch
+from torchrdit.utils import blur_filter
+design = torch.rand(1, 1, 64, 64)  # Initial random design
+filtered = blur_filter(design, radius=3, num_blur=2, beta=150)
+print(filtered)
+# Result will have smoother features and more binary values
+```
   
 
 **Notes**:
@@ -609,15 +614,15 @@ the appropriate size based on the input dimensions.
 
 **Examples**:
 
-  >>> import torch
-  >>> from torchrdit.utils import to_diag_util
-  >>> input_vector = torch.ones(5)  # A vector with 5 elements
-  >>> kdim = [1, 5]  # 1x5 k-space dimension resulting in 5 harmonics
-  >>> diagonal_matrix = to_diag_util(input_vector, kdim)
-  >>> print(diagonal_matrix.shape)
-  torch.Size([5, 5])
-  >>> print(torch.allclose(diagonal_matrix, torch.eye(5)))
-  True
+```python
+import torch
+from torchrdit.utils import to_diag_util
+input_vector = torch.ones(5)  # A vector with 5 elements
+kdim = [1, 5]  # 1x5 k-space dimension resulting in 5 harmonics
+diagonal_matrix = to_diag_util(input_vector, kdim)
+print(diagonal_matrix.shape)  # Outputs torch.Size([5, 5])
+print(torch.allclose(diagonal_matrix, torch.eye(5)))  # Outputs True
+```
   
 
 **Notes**:
