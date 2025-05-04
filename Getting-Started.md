@@ -134,8 +134,9 @@ mask.requires_grad = True
 results = device.solve(source) # SolverResults object
 
 # Backpropagate to compute gradients
-target_value = results.transmission[0]
-target_value.backward()
+target_transmission = 1.0
+loss = torch.abs(results.transmission[0] - target_transmission)
+loss.backward()
 
 # Access gradients
 gradient = mask.grad
