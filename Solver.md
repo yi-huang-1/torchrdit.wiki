@@ -1053,7 +1053,7 @@ all_orders = result.get_all_diffraction_orders()
 propagating = result.get_propagating_orders(wavelength_idx=0)
 
 # Access scattering matrix components
-s11 = result.structure_matrix.S11  # shape: (n_wavelengths, 2*n_harmonics, 2*n_harmonics)
+s11 = result.structure_matrix.S11  # shape: (n_wavelengths, 2*n_harmonics_squared, 2*n_harmonics_squared)
 
 # Access k-vectors information
 kx = result.wave_vectors.kx
@@ -1391,7 +1391,7 @@ def expand_dims(mat: torch.Tensor) -> Optional[torch.Tensor]
 ```
 
 Function that expands the input matrix to a standard output dimension without layer information:
-(n_freqs, n_harmonics, n_harmonics)
+(n_freqs, n_harmonics_squared, n_harmonics_squared)
 
 **Arguments**:
 

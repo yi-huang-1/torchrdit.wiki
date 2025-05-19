@@ -315,7 +315,7 @@ where a1, a2 are incoming waves and b1, b2 are outgoing waves.
 **Arguments**:
 
 - `shape` - Tuple specifying the dimensions of the S-matrix components.
-  For batch processing, this is typically (batch_size, n_harmonics, n_harmonics).
+  For batch processing, this is typically (batch_size, kdim_0_tims_1, kdim_0_tims_1).
 - `dtype` - PyTorch data type for the matrices (typically torch.complex64 or torch.complex128).
 - `device` - Device to create the tensors on ('cpu' or 'cuda').
   Default is 'cpu'.
@@ -590,14 +590,14 @@ This utility function creates a diagonal matrix from a vector, which is a common
 operation in electromagnetic simulations when converting material properties or
 field components to matrix form for calculations.
 
-The function handles both regular harmonics (n_harmonics) and cases where the
-input represents both polarizations (2*n_harmonics), automatically determining
+The function handles both regular harmonics (kdim_0_tims_1) and cases where the
+input represents both polarizations (2*kdim_0_tims_1), automatically determining
 the appropriate size based on the input dimensions.
 
 **Arguments**:
 
 - `input_mat` - Input tensor to be converted to a diagonal matrix. This is typically
-  a vector of length n_harmonics or 2*n_harmonics, where n_harmonics
+  a vector of length kdim_0_tims_1 or 2*kdim_0_tims_1, where kdim_0_tims_1
   is the product of the k-space dimensions.
 - `kdim` - Dimensions in Fourier space as [kheight, kwidth]. These determine
   the number of harmonics used in the calculation.
@@ -606,10 +606,10 @@ the appropriate size based on the input dimensions.
 **Returns**:
 
 - `torch.Tensor` - Diagonal matrix with the input values along the diagonal.
-  If input_mat has shape [..., n_harmonics], the output will have
-  shape [..., n_harmonics, n_harmonics]. If input_mat has shape
-  [..., 2*n_harmonics], the output will have shape
-  [..., 2*n_harmonics, 2*n_harmonics].
+  If input_mat has shape [..., kdim_0_tims_1], the output will have
+  shape [..., kdim_0_tims_1, kdim_0_tims_1]. If input_mat has shape
+  [..., 2*kdim_0_tims_1], the output will have shape
+  [..., 2*kdim_0_tims_1, 2*kdim_0_tims_1].
   
 
 **Examples**:

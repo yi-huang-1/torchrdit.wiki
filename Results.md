@@ -164,7 +164,7 @@ vectors in a structured, easy-to-use format.
 
 **Notes**:
 
-  Throughout this module, n_harmonics = kdim[0] * kdim[1], where kdim is the
+  Throughout this module, kdim_0_tims_1 = kdim[0] * kdim[1], where kdim is the
   k-space dimensions used in the simulation.
   
   Classes:
@@ -235,20 +235,20 @@ characterize the reflection and transmission properties of an electromagnetic st
 
 **Notes**:
 
-  n_harmonics = kdim[0] * kdim[1], where kdim is the k-space dimensions
+  kdim_0_tims_1 = kdim[0] * kdim[1], where kdim is the k-space dimensions
   used in the simulation.
   
 
 **Attributes**:
 
 - `S11` _torch.Tensor_ - Reflection coefficient matrix for waves incident from port 1.
-- `Shape` - (n_freqs, 2*n_harmonics, 2*n_harmonics)
+- `Shape` - (n_freqs, 2*kdim_0_tims_1, 2*kdim_0_tims_1)
 - `S12` _torch.Tensor_ - Transmission coefficient matrix from port 2 to port 1.
-- `Shape` - (n_freqs, 2*n_harmonics, 2*n_harmonics)
+- `Shape` - (n_freqs, 2*kdim_0_tims_1, 2*kdim_0_tims_1)
 - `S21` _torch.Tensor_ - Transmission coefficient matrix from port 1 to port 2.
-- `Shape` - (n_freqs, 2*n_harmonics, 2*n_harmonics)
+- `Shape` - (n_freqs, 2*kdim_0_tims_1, 2*kdim_0_tims_1)
 - `S22` _torch.Tensor_ - Reflection coefficient matrix for waves incident from port 2.
-- `Shape` - (n_freqs, 2*n_harmonics, 2*n_harmonics)
+- `Shape` - (n_freqs, 2*kdim_0_tims_1, 2*kdim_0_tims_1)
   
 
 **Examples**:
@@ -269,25 +269,25 @@ transmitted_power = torch.abs(smatrix.S21)**2
 
 #### S11
 
-(n_freqs, 2*n_harmonics, 2*n_harmonics)
+(n_freqs, 2*kdim_0_tims_1, 2*kdim_0_tims_1)
 
 <a id="torchrdit.results.ScatteringMatrix.S12"></a>
 
 #### S12
 
-(n_freqs, 2*n_harmonics, 2*n_harmonics)
+(n_freqs, 2*kdim_0_tims_1, 2*kdim_0_tims_1)
 
 <a id="torchrdit.results.ScatteringMatrix.S21"></a>
 
 #### S21
 
-(n_freqs, 2*n_harmonics, 2*n_harmonics)
+(n_freqs, 2*kdim_0_tims_1, 2*kdim_0_tims_1)
 
 <a id="torchrdit.results.ScatteringMatrix.S22"></a>
 
 #### S22
 
-(n_freqs, 2*n_harmonics, 2*n_harmonics)
+(n_freqs, 2*kdim_0_tims_1, 2*kdim_0_tims_1)
 
 <a id="torchrdit.results.FieldComponents"></a>
 
@@ -435,7 +435,7 @@ methods for analyzing diffraction orders and extracting specific field component
 
 **Notes**:
 
-  n_harmonics = kdim[0] * kdim[1], where kdim is the k-space dimensions
+  kdim_0_tims_1 = kdim[0] * kdim[1], where kdim is the k-space dimensions
   used in the simulation. This relationship appears in the ScatteringMatrix
   component's tensor shapes.
   
