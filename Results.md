@@ -511,7 +511,7 @@ efficiency = results.get_order_transmission_efficiency(1, 0)  # First order in x
 
 ```python
 @classmethod
-def from_dict(cls, data: Dict) -> 'SolverResults'
+def from_dict(cls, data: Dict) -> "SolverResults"
 ```
 
 Create a SolverResults instance from a dictionary.

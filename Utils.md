@@ -110,7 +110,7 @@ loss.backward()
 
 ```python
 @staticmethod
-def forward(ctx, input_matrix, eps=1E-6)
+def forward(ctx, input_matrix, eps=1e-6)
 ```
 
 Forward pass computing eigenvalues and eigenvectors.
@@ -160,13 +160,13 @@ and eigenvectors.
 #### create\_material
 
 ```python
-def create_material(name: str = 'material1',
+def create_material(name: str = "material1",
                     permittivity: float = 1.0,
                     permeability: float = 1.0,
                     dielectric_dispersion: bool = False,
                     user_dielectric_file: str = None,
-                    data_format: str = 'freq-eps',
-                    data_unit: str = 'thz',
+                    data_format: str = "freq-eps",
+                    data_unit: str = "thz",
                     max_poly_fit_order: int = 10)
 ```
 
@@ -296,7 +296,7 @@ block_matrix = blockmat2x2([[A, B], [C, D]])
 ```python
 def init_smatrix(shape: Tuple,
                  dtype: torch.dtype,
-                 device: Union[str, torch.device] = 'cpu')
+                 device: Union[str, torch.device] = "cpu")
 ```
 
 Initialize a scattering matrix with identity transmission and zero reflection.
@@ -386,7 +386,7 @@ For two S-matrices A and B, the Redheffer star product C = A ⋆ B is given by:
 def operator_blur(rho: torch.Tensor,
                   radius: int = 2,
                   num_blur: int = 1,
-                  device: torch.device = torch.device('cpu'),
+                  device: torch.device = torch.device("cpu"),
                   tfloat: torch.dtype = torch.float32) -> torch.Tensor
 ```
 
@@ -510,7 +510,7 @@ def blur_filter(rho: torch.Tensor,
                 beta: int = 100,
                 eta: float = 0.5,
                 num_proj: int = 1,
-                device: torch.device = torch.device('cpu'),
+                device: torch.device = torch.device("cpu"),
                 tfloat: torch.dtype = torch.float32)
 ```
 

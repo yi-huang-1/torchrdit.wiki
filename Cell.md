@@ -76,7 +76,7 @@ cell = Cell3D()
 print(cell.cell_type)
 # Cartesian
 # Cell type is automatically determined from lattice vectors
-cell = Cell3D(t1=torch.tensor([[1.0, 0.5]]), 
+cell = Cell3D(t1=torch.tensor([[1.0, 0.5]]),
               t2=torch.tensor([[0.0, 1.0]]))
 print(cell.cell_type)
 # Other
@@ -174,13 +174,13 @@ circle_mask = solver.get_circle_mask(center=(0, 0), radius=0.25)
 #### \_\_init\_\_
 
 ```python
-def __init__(lengthunit: str = 'um',
+def __init__(lengthunit: str = "um",
              rdim: List[int] = [512, 512],
              kdim: List[int] = [3, 3],
              materiallist: List[MaterialClass] = [],
              t1: torch.Tensor = torch.tensor([[1.0, 0.0]]),
              t2: torch.Tensor = torch.tensor([[0.0, 1.0]]),
-             device: Union[str, torch.device] = 'cpu') -> None
+             device: Union[str, torch.device] = "cpu") -> None
 ```
 
 Initialize a Cell3D object with geometric and material properties.

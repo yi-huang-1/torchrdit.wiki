@@ -169,13 +169,13 @@ print(f"Silica permittivity at λ=1.55 μm: {permittivity[1].real:.4f}")
 #### \_\_init\_\_
 
 ```python
-def __init__(name: str = 'material1',
+def __init__(name: str = "material1",
              permittivity: float = 1.0,
              permeability: float = 1.0,
              dielectric_dispersion: bool = False,
-             user_dielectric_file: str = '',
-             data_format: str = 'freq-eps',
-             data_unit: str = 'thz',
+             user_dielectric_file: str = "",
+             data_format: str = "freq-eps",
+             data_unit: str = "thz",
              max_poly_fit_order: int = 10,
              data_proxy: Optional[MaterialDataProxy] = None) -> None
 ```
@@ -228,7 +228,7 @@ air = MaterialClass(name="air", permittivity=1.0)
 
 # Create a lossy metal with complex permittivity
 gold = MaterialClass(
-    name="gold", 
+    name="gold",
     permittivity=complex(-10.0, 1.5)
 )
 
@@ -340,7 +340,7 @@ List of supported data formats.
 
 ```python
 def get_permittivity(wavelengths: np.ndarray,
-                     wavelength_unit: str = 'um') -> torch.Tensor
+                     wavelength_unit: str = "um") -> torch.Tensor
 ```
 
 Get the material's permittivity at specified wavelengths.
@@ -368,7 +368,7 @@ non-dispersive materials.
 #### load\_dispersive\_er
 
 ```python
-def load_dispersive_er(lam0: np.ndarray, lengthunit: str = 'um') -> None
+def load_dispersive_er(lam0: np.ndarray, lengthunit: str = "um") -> None
 ```
 
 Load the dispersive profile and fit with the wavelengths to be simulated.
@@ -393,7 +393,7 @@ def from_nk_data(cls,
                  name: str,
                  n: float,
                  k: float = 0.0,
-                 permeability: float = 1.0) -> 'MaterialClass'
+                 permeability: float = 1.0) -> "MaterialClass"
 ```
 
 Create a material from refractive index and extinction coefficient.
@@ -419,10 +419,10 @@ Create a material from refractive index and extinction coefficient.
 def from_data_file(cls,
                    name: str,
                    file_path: str,
-                   data_format: str = 'wl-eps',
-                   data_unit: str = 'um',
+                   data_format: str = "wl-eps",
+                   data_unit: str = "um",
                    permeability: float = 1.0,
-                   max_poly_fit_order: int = 10) -> 'MaterialClass'
+                   max_poly_fit_order: int = 10) -> "MaterialClass"
 ```
 
 Create a dispersive material from a data file.

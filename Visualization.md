@@ -32,7 +32,7 @@ Key functions:
 All functions return matplotlib objects that can be further customized as needed.
 
 Keywords:
-    visualization, plotting, matplotlib, field distribution, permittivity, 
+    visualization, plotting, matplotlib, field distribution, permittivity,
     material properties, dispersive materials, electromagnetic simulation
 
 <a id="torchrdit.viz.plot2d"></a>
@@ -42,14 +42,14 @@ Keywords:
 ```python
 def plot2d(data: Any,
            layout: Any,
-           func='abs',
+           func="abs",
            outline=None,
            fig_ax=None,
            cbar=True,
-           cmap='magma',
+           cmap="magma",
            outline_alpha=0.5,
-           title='',
-           labels=('x', 'y'))
+           title="",
+           labels=("x", "y"))
 ```
 
 Create a 2D visualization of electromagnetic field data or material distributions.
@@ -110,7 +110,7 @@ results = solver.solve(solver.add_source(theta=0, phi=0, pte=1.0, ptm=0.0))
 e_field = results['tx']  # Transmission field x-component
 
 fig, ax = plt.subplots(figsize=(8, 6))
-plot2d(data=e_field, 
+plot2d(data=e_field,
         layout=(x_grid, y_grid),
         func='real',
         cmap='RdBu_r',
@@ -132,10 +132,10 @@ def plot_layer(sim,
                layer_index: int = 0,
                frequency_index: int = 0,
                fig_ax=None,
-               func='real',
-               cmap='BuGn',
-               labels=('x', 'y'),
-               title='')
+               func="real",
+               cmap="BuGn",
+               labels=("x", "y"),
+               title="")
 ```
 
 Visualize the permittivity distribution of a specific layer in the simulation.
@@ -182,7 +182,7 @@ solver.add_layer(material_name='sio2', thickness=torch.tensor(0.3))
 
 # Plot the permittivity distribution of the second layer
 fig, ax = plt.subplots(figsize=(8, 6))
-plot_layer(solver, layer_index=1, fig_ax=ax, 
+plot_layer(solver, layer_index=1, fig_ax=ax,
             title='SiO2 Layer', labels=('x (μm)', 'y (μm)'))
 plt.show()
 ```
@@ -253,7 +253,7 @@ solver = create_solver(
     kdim=[5, 5],
     device='cpu'
 )
-gold = create_material(name='gold', dielectric_dispersion=True, 
+gold = create_material(name='gold', dielectric_dispersion=True,
                         user_dielectric_file='gold_data.txt')
 solver.add_materials([gold])
 solver.add_layer(material_name='gold', thickness=torch.tensor(0.1))

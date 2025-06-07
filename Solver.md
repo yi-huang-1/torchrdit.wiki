@@ -580,7 +580,7 @@ def create_solver(
     algorithm: Algorithm = Algorithm.RDIT,
     precision: Precision = Precision.SINGLE,
     lam0: np.ndarray = np.array([1.0]),
-    lengthunit: str = 'um',
+    lengthunit: str = "um",
     rdim: List[int] = [512, 512],
     kdim: List[int] = [3, 3],
     materiallist: List[Any] = [],
@@ -588,7 +588,7 @@ def create_solver(
     t2: torch.Tensor = torch.tensor([[0.0, 1.0]]),
     is_use_FFF: bool = False,
     device: Union[str,
-                  torch.device] = 'cpu') -> Union["RCWASolver", "RDITSolver"]
+                  torch.device] = "cpu") -> Union["RCWASolver", "RDITSolver"]
 ```
 
 Create a solver with the given parameters.
@@ -843,7 +843,7 @@ def add_source(theta: float,
                phi: float,
                pte: float,
                ptm: float,
-               norm_te_dir: str = 'y') -> dict
+               norm_te_dir: str = "y") -> dict
 ```
 
 Configure the incident electromagnetic wave source.
@@ -913,9 +913,9 @@ import numpy as np
 theta_rad = 45 * np.pi / 180
 # Create source with 45-degree incidence and equal TE/TM components
 source = solver.add_source(
-    theta=theta_rad, 
-    phi=0, 
-    pte=0.7071, 
+    theta=theta_rad,
+    phi=0,
+    pte=0.7071,
     ptm=0.7071
 )
 ```
@@ -1113,8 +1113,8 @@ for i in range(100):
 ```python
 def update_er_with_mask(mask: torch.Tensor,
                         layer_index: int,
-                        bg_material: str = 'air',
-                        method: str = 'FFT') -> None
+                        bg_material: str = "air",
+                        method: str = "FFT") -> None
 ```
 
 Update the permittivity distribution in a layer using a binary mask.
@@ -1260,8 +1260,8 @@ for i in range(100):
 def update_er_with_mask_extern_NV(mask: torch.Tensor,
                                   nv_vectors: tuple,
                                   layer_index: int,
-                                  bg_material: str = 'air',
-                                  method: str = 'FFT') -> None
+                                  bg_material: str = "air",
+                                  method: str = "FFT") -> None
 ```
 
 Update permittivity in a layer using a mask with external normal vectors.
@@ -1479,7 +1479,7 @@ and accuracy of the solution, especially for thick or high-contrast layers.
 
 ```python
 solver = RCWASolver(
-    lam0=np.array([1.55]), 
+    lam0=np.array([1.55]),
     device='cuda'
 )
 
@@ -1662,7 +1662,7 @@ solver = (builder
 
 ```python
 def create_solver_from_builder(
-    builder_config: Callable[['SolverBuilder'], 'SolverBuilder']
+    builder_config: Callable[["SolverBuilder"], "SolverBuilder"]
 ) -> Union["RCWASolver", "RDITSolver"]
 ```
 

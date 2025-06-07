@@ -138,7 +138,7 @@ Initialize the builder with default values for all solver parameters.
 #### with\_algorithm
 
 ```python
-def with_algorithm(algorithm_type: Algorithm) -> 'SolverBuilder'
+def with_algorithm(algorithm_type: Algorithm) -> "SolverBuilder"
 ```
 
 Set the algorithm type for the solver.
@@ -170,7 +170,7 @@ builder = SolverBuilder().with_algorithm(Algorithm.RDIT)
 #### with\_algorithm\_instance
 
 ```python
-def with_algorithm_instance(algorithm: SolverAlgorithm) -> 'SolverBuilder'
+def with_algorithm_instance(algorithm: SolverAlgorithm) -> "SolverBuilder"
 ```
 
 Set a specific algorithm instance directly.
@@ -207,7 +207,7 @@ builder = SolverBuilder().with_algorithm_instance(custom_algorithm)
 #### with\_precision
 
 ```python
-def with_precision(precision: Precision) -> 'SolverBuilder'
+def with_precision(precision: Precision) -> "SolverBuilder"
 ```
 
 Set the numerical precision for computations.
@@ -242,7 +242,7 @@ builder = SolverBuilder().with_precision(Precision.DOUBLE)
 #### with\_wavelengths
 
 ```python
-def with_wavelengths(lam0: Union[float, np.ndarray]) -> 'SolverBuilder'
+def with_wavelengths(lam0: Union[float, np.ndarray]) -> "SolverBuilder"
 ```
 
 Set the wavelengths for the solver to compute solutions at.
@@ -278,7 +278,7 @@ builder = SolverBuilder().with_wavelengths(wavelengths)
 #### with\_length\_unit
 
 ```python
-def with_length_unit(unit: str) -> 'SolverBuilder'
+def with_length_unit(unit: str) -> "SolverBuilder"
 ```
 
 Set the length unit for all dimensional parameters.
@@ -311,7 +311,7 @@ builder = SolverBuilder().with_length_unit('nm')
 #### with\_real\_dimensions
 
 ```python
-def with_real_dimensions(rdim: List[int]) -> 'SolverBuilder'
+def with_real_dimensions(rdim: List[int]) -> "SolverBuilder"
 ```
 
 Set the dimensions in real space for discretization.
@@ -344,7 +344,7 @@ builder = SolverBuilder().with_real_dimensions([1024, 1024])
 #### with\_k\_dimensions
 
 ```python
-def with_k_dimensions(kdim: List[int]) -> 'SolverBuilder'
+def with_k_dimensions(kdim: List[int]) -> "SolverBuilder"
 ```
 
 Set the dimensions in k-space (Fourier space) for harmonics.
@@ -379,7 +379,7 @@ builder = SolverBuilder().with_k_dimensions([5, 5])
 #### with\_materials
 
 ```python
-def with_materials(materials: List[Any]) -> 'SolverBuilder'
+def with_materials(materials: List[Any]) -> "SolverBuilder"
 ```
 
 Set the list of materials for the simulation.
@@ -413,7 +413,7 @@ builder = SolverBuilder().with_materials([air, silicon])
 #### add\_material
 
 ```python
-def add_material(material: Any) -> 'SolverBuilder'
+def add_material(material: Any) -> "SolverBuilder"
 ```
 
 Add a single material to the materials list.
@@ -447,7 +447,7 @@ builder.add_material(create_material(name="Si", permittivity=12.0))
 #### with\_trn\_material
 
 ```python
-def with_trn_material(material: Union[str, Any]) -> 'SolverBuilder'
+def with_trn_material(material: Union[str, Any]) -> "SolverBuilder"
 ```
 
 Set the transmission material for the simulation.
@@ -487,7 +487,7 @@ builder = SolverBuilder().with_trn_material(air)
 #### with\_ref\_material
 
 ```python
-def with_ref_material(material: Union[str, Any]) -> 'SolverBuilder'
+def with_ref_material(material: Union[str, Any]) -> "SolverBuilder"
 ```
 
 Set the reflection material (or incident material) for the simulation.
@@ -528,7 +528,7 @@ builder = SolverBuilder().with_ref_material(silicon)
 
 ```python
 def with_lattice_vectors(t1: torch.Tensor,
-                         t2: torch.Tensor) -> 'SolverBuilder'
+                         t2: torch.Tensor) -> "SolverBuilder"
 ```
 
 Set the lattice vectors defining the unit cell geometry.
@@ -567,7 +567,7 @@ builder = SolverBuilder().with_lattice_vectors(t1, t2)
 #### with\_fff
 
 ```python
-def with_fff(use_fff: bool) -> 'SolverBuilder'
+def with_fff(use_fff: bool) -> "SolverBuilder"
 ```
 
 Set whether to use Fast Fourier Factorization for improved convergence.
@@ -603,7 +603,7 @@ builder = SolverBuilder().with_fff(False)
 #### with\_device
 
 ```python
-def with_device(device: Union[str, torch.device]) -> 'SolverBuilder'
+def with_device(device: Union[str, torch.device]) -> "SolverBuilder"
 ```
 
 Set the computation device (CPU or GPU).
@@ -639,7 +639,7 @@ builder = SolverBuilder().with_device('cuda:1')
 #### with\_rdit\_order
 
 ```python
-def with_rdit_order(order: int) -> 'SolverBuilder'
+def with_rdit_order(order: int) -> "SolverBuilder"
 ```
 
 Set the R-DIT order for the R-DIT algorithm.
@@ -683,7 +683,7 @@ builder = SolverBuilder() \
 #### add\_layer
 
 ```python
-def add_layer(layer_config: Dict[str, Any]) -> 'SolverBuilder'
+def add_layer(layer_config: Dict[str, Any]) -> "SolverBuilder"
 ```
 
 Add a layer configuration to be added after solver creation.
@@ -727,7 +727,7 @@ builder.add_layer({
 
 ```python
 def from_config(config: Union[str, Dict[str, Any]],
-                flip: bool = False) -> 'SolverBuilder'
+                flip: bool = False) -> "SolverBuilder"
 ```
 
 Configure the builder from a JSON configuration file or dictionary.

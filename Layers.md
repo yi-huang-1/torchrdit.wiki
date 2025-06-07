@@ -102,7 +102,7 @@ solver.add_materials([silicon])
 # Add a homogeneous layer
 solver.add_layer(material_name="silicon", thickness=torch.tensor(0.2))
 # Add a patterned layer
-solver.add_layer(material_name="silicon", thickness=torch.tensor(0.3), 
+solver.add_layer(material_name="silicon", thickness=torch.tensor(0.3),
                is_homogeneous=False)
 # Pattern the layer with a circle
 circle_mask = solver.get_circle_mask(center=(0, 0), radius=0.25)
@@ -164,7 +164,7 @@ the electromagnetic response of different regions in the simulated structure.
 ```python
 @abstractmethod
 def __init__(thickness: float = 0.0,
-             material_name: str = '',
+             material_name: str = "",
              is_optimize: bool = False,
              **kwargs) -> None
 ```
@@ -605,7 +605,7 @@ silicon = create_material(name="silicon", permittivity=11.7)
 solver.add_materials([silicon])
 # Add a homogeneous layer with thickness 0.2 μm
 solver.add_layer(
-    material_name="silicon", 
+    material_name="silicon",
     thickness=torch.tensor(0.2)
 )
 ```
@@ -619,7 +619,7 @@ solver.add_layer(
 
 ```python
 def __init__(thickness: float = 0.0,
-             material_name: str = '',
+             material_name: str = "",
              is_optimize: bool = False,
              **kwargs) -> None
 ```
@@ -699,7 +699,7 @@ solver.add_materials([silicon, air])
 
 # Add a patterned layer with thickness 0.5 μm
 solver.add_layer(
-    material_name="silicon", 
+    material_name="silicon",
     thickness=torch.tensor(0.5),
     is_homogeneous=False
 )
@@ -707,8 +707,8 @@ solver.add_layer(
 # Create a circular pattern in the layer
 circle_mask = solver.get_circle_mask(center=(0, 0), radius=0.25)
 solver.update_er_with_mask(
-    mask=circle_mask, 
-    layer_index=0, 
+    mask=circle_mask,
+    layer_index=0,
     bg_material="air"
 )
 ```
@@ -723,7 +723,7 @@ solver.update_er_with_mask(
 
 ```python
 def __init__(thickness: float = 0.0,
-             material_name: str = '',
+             material_name: str = "",
              is_optimize: bool = False,
              **kwargs) -> None
 ```
@@ -1043,8 +1043,8 @@ Initialize a LayerManager instance.
 def gen_toeplitz_matrix(layer_index: int,
                         n_harmonic1: int,
                         n_harmonic2: int,
-                        param: str = 'er',
-                        method: str = 'FFT')
+                        param: str = "er",
+                        method: str = "FFT")
 ```
 
 Generate Toeplitz matrix for the specified layer and parameter.

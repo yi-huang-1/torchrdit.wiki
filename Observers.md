@@ -232,7 +232,7 @@ observer = ConsoleProgressObserver()
 solver.add_observer(observer)
 # Example of how the solver would call this method
 observer.update(
-    "calculation_starting", 
+    "calculation_starting",
     {"mode": "RCWA", "n_freqs": 1, "n_layers": 3}
 )
 ```
