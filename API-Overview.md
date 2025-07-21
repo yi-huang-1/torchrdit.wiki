@@ -34,8 +34,8 @@ Key modules:
 - observers: Observer pattern implementation for progress tracking
 - batched_results: Results containers for source batching
 
-New in v0.1.22: Source Batching
---------------------------------
+New in v0.1.23: Fully Tensorized Source Batching
+------------------------------------------------
 TorchRDIT now supports efficient batched processing of multiple sources:
 
 ```python
