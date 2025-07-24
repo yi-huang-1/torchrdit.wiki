@@ -39,6 +39,29 @@ New in v0.1.23: Fully Tensorized Source Batching
 ------------------------------------------------
 TorchRDIT now supports efficient batched processing of multiple sources:
 
+
+New in v0.1.24: GDS Integration
+--------------------------------
+TorchRDIT now supports GDS file format for mask import/export:
+
+
+New in v0.1.25: gdstk Migration
+--------------------------------
+TorchRDIT now uses gdstk instead of gdspy for improved platform compatibility:
+
+- Better build support across different platforms
+- Modern C++ backend for improved performance
+- Full backward compatibility maintained
+- No API changes for end users
+
+Note: gdstk may require system dependencies (zlib and qhull).
+See README for installation details.
+
+For more information, see:
+- Huang et al., "Eigendecomposition-free inverse design of meta-optics devices,"
+Opt. Express 32, 13986-13997 (2024)
+- Huang et al., "Inverse Design of Photonic Structures Using Automatic Differentiable
+Rigorous Diffraction Interface Theory," CLEO (2023)
 ```python
 from torchrdit.solver import create_solver
 from torchrdit.constants import Algorithm
@@ -62,11 +85,6 @@ print(f"Transmission for all angles: {results.transmission[:, 0]}")
 best_idx = results.find_optimal_source('max_transmission')
 print(f"Best angle: {sources[best_idx]['theta'] * 180/np.pi:.1f}°")
 ```
-
-New in v0.1.24: GDS Integration
---------------------------------
-TorchRDIT now supports GDS file format for mask import/export:
-
 ```python
 from torchrdit import mask_to_gds, gds_to_mask
 from torchrdit.shapes import ShapeGenerator
@@ -79,10 +97,4 @@ mask_to_gds(mask, shape_gen, "DEVICE", "output.gds")
 # Import from GDS
 reconstructed = gds_to_mask("output.json", shape_gen)
 ```
-
-For more information, see:
-- Huang et al., "Eigendecomposition-free inverse design of meta-optics devices,"
-  Opt. Express 32, 13986-13997 (2024)
-- Huang et al., "Inverse Design of Photonic Structures Using Automatic Differentiable
-  Rigorous Diffraction Interface Theory," CLEO (2023)
 
