@@ -10,6 +10,8 @@
     * [notify\_observers](#torchrdit.solver.SolverSubjectMixin.notify_observers)
   * [create\_solver\_from\_config](#torchrdit.solver.create_solver_from_config)
   * [create\_solver](#torchrdit.solver.create_solver)
+  * [softplus\_protect\_kz](#torchrdit.solver.softplus_protect_kz)
+  * [softplus\_clamp\_min](#torchrdit.solver.softplus_clamp_min)
   * [FourierBaseSolver](#torchrdit.solver.FourierBaseSolver)
     * [algorithm](#torchrdit.solver.FourierBaseSolver.algorithm)
     * [algorithm](#torchrdit.solver.FourierBaseSolver.algorithm)
@@ -748,6 +750,60 @@ print(f"Best angle: {sources[best_idx]['theta'] * 180/np.pi:.1f}°")
   solver creation, RCWA, R-DIT, factory function, electromagnetic simulation,
   photonics, meta-optics, GPU acceleration, lattice vectors, Fourier harmonics,
   numerical precision, wavelength, inverse design
+
+<a id="torchrdit.solver.softplus_protect_kz"></a>
+
+#### softplus\_protect\_kz
+
+```python
+def softplus_protect_kz(kz, min_kz=1e-3, beta=100)
+```
+
+Apply differentiable protection to small kz values using softplus.
+
+This function provides a smooth, differentiable alternative to torch.where
+for protecting against numerical instabilities when kz values are very small.
+
+**Arguments**:
+
+- `kz` - Complex tensor of kz values to protect
+- `min_kz` - Minimum threshold for kz magnitude (default: 1e-3)
+- `beta` - Sharpness parameter for softplus transition (default: 100)
+  
+
+**Returns**:
+
+  Protected kz values with smooth transition around threshold
+  
+
+**Notes**:
+
+  Higher beta values create sharper transitions but may affect gradient smoothness.
+  The default beta=100 provides a good balance between accuracy and differentiability.
+
+<a id="torchrdit.solver.softplus_clamp_min"></a>
+
+#### softplus\_clamp\_min
+
+```python
+def softplus_clamp_min(x, min_val, beta=100)
+```
+
+Apply differentiable minimum clamping using softplus.
+
+This function provides a smooth, differentiable alternative to torch.maximum
+for ensuring values stay above a minimum threshold.
+
+**Arguments**:
+
+- `x` - Real tensor of values to clamp
+- `min_val` - Minimum value threshold
+- `beta` - Sharpness parameter for softplus transition (default: 100)
+  
+
+**Returns**:
+
+  Clamped values with smooth transition at threshold
 
 <a id="torchrdit.solver.FourierBaseSolver"></a>
 
