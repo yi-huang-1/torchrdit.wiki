@@ -32,7 +32,7 @@ sources = [
 results = solver.solve(sources)
 
 # Access results
-print(f"Transmission for all angles: {results.transmission[:, 0]}")
+print(f"Transmission for all angles: {results.transmission[:, 0].item()}")
 best_idx = results.find_optimal_source('max_transmission')
 print(f"Best angle: {sources[best_idx]['theta'] * 180/np.pi:.1f}°")
 ```
