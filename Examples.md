@@ -13,7 +13,7 @@ The examples are organized into several categories:
 
 ### Simulation Algorithms
 - RCWA (Rigorous Coupled-Wave Analysis)
-- R-DIT (Rigorous Diffraction Interface Theory) 
+- R-DIT (Rigorous Diffraction Interface Theory)
 
 ### Material Properties
 - Homogeneous materials
@@ -64,7 +64,8 @@ builder.add_layer({
     "material": "SiO",
     "thickness": h1.item(),
     "is_homogeneous": False,
-    "is_optimize": True
+    "is_optimize": True,
+    "slice_count": 3,  # Optional: reuse a sub-slice scattering block three times
 })
 # Build the solver
 dev1 = builder.build()
@@ -83,7 +84,8 @@ dev1 = (get_solver_builder()
             "material": "SiO",
             "thickness": h1.item(),
             "is_homogeneous": False,
-            "is_optimize": True
+            "is_optimize": True,
+            "slice_count": 3,
         })
         .build())
 ```
@@ -100,6 +102,8 @@ def configure_gmrf_solver(builder):
 # Create the solver using the configuration function
 dev1 = create_solver_from_builder(configure_gmrf_solver)
 ```
+
+> **Tip:** Every `add_layer` call accepts an optional `slice_count` field. When greater than one, TorchRDIT computes the scattering response for a single sub-slice and reuses it `slice_count` times via the Redheffer product. Non-integer or non-positive inputs fall back to `1`, so existing configurations continue to work without changes.
 
 ### Structure Building
 
@@ -130,10 +134,10 @@ device.update_er_with_mask(mask=mask, layer_index=0)
 ```python
 # Creating materials with dispersion from data files
 material_sic = create_material(
-    name='SiC', 
-    dielectric_dispersion=True, 
-    user_dielectric_file='Si_C-e.txt', 
-    data_format='freq-eps', 
+    name='SiC',
+    dielectric_dispersion=True,
+    user_dielectric_file='Si_C-e.txt',
+    data_format='freq-eps',
     data_unit='thz'
 )
 
@@ -169,13 +173,13 @@ def objective_GMRF(dev, src, radius):
 for epoch in trange(num_epochs):
     # Zero gradients
     optimizer.zero_grad()
-    
+
     # Forward pass
     loss = objective_GMRF(dev, src, radius)
-    
+
     # Backward pass
     loss.backward()
-    
+
     # Update parameters
     optimizer.step()
 ```
@@ -301,8 +305,8 @@ print(f"✓ Exported circle to {circle_gds_path}")
 # Rotated rectangles are common in photonic waveguides and couplers
 rect_mask = shape_gen.generate_rectangle_mask(
     center=(0.2 * um, 0.1 * um),    # Offset from center
-    width=0.8 * um,
-    height=0.4 * um,
+    x_size=0.8 * um,
+    y_size=0.4 * um,
     angle=30.0,                     # 30 degrees rotation
     soft_edge=0.001
 )
@@ -863,7 +867,7 @@ from torchrdit.solver import get_solver_builder
 from torchrdit.shapes import ShapeGenerator
 from torchrdit.utils import create_material
 from torchrdit.constants import Algorithm, Precision
-from torchrdit.viz import plot_layer
+from torchrdit.viz import plot_layer, plot_cross_section
 
 import matplotlib.pyplot as plt
 
@@ -980,6 +984,23 @@ plot_layer(dev1, layer_index=layer_index, func='real', fig_ax=axes, cmap='BuGn',
 script_dir = os.path.dirname(os.path.abspath(__file__))
 output_filename = os.path.join(script_dir, f"{os.path.splitext(os.path.basename(__file__))[0]}_layer_{layer_index}.png")
 plt.savefig(output_filename, dpi=300)
+plt.close(fig)
+
+# plot cross-sections of the layer stack structure
+# Create a figure with both XZ and YZ cross-sections
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+
+# XZ cross-section (y=0 slice) - shows hexagonal pattern structure across X direction
+plot_cross_section(dev1, plane='xz', slice_position=0.0, fig_ax=ax1, 
+                title='XZ Cross-Section (y=0)\nHexagonal GMRF Structure')
+
+# YZ cross-section (x=0 slice) - shows layer stack structure across Y direction  
+plot_cross_section(dev1, plane='yz', slice_position=0.0, fig_ax=ax2,
+                title='YZ Cross-Section (x=0)\nHexagonal GMRF Structure')
+
+plt.tight_layout()
+cross_section_filename = os.path.join(script_dir, f"{os.path.splitext(os.path.basename(__file__))[0]}_cross_sections.png")
+plt.savefig(cross_section_filename, dpi=300, bbox_inches='tight')
 plt.close(fig)
 
 data = dev1.solve(src1)
@@ -1860,7 +1881,7 @@ def example_polarization_sweep():
     # Create elliptical pattern
     shape_gen = ShapeGenerator.from_solver(solver)
     # Create an elongated pattern using a rectangle to simulate ellipse
-    mask = shape_gen.generate_rectangle_mask(center=(0, 0), width=0.3, height=0.5, angle=0)
+    mask = shape_gen.generate_rectangle_mask(center=(0, 0), x_size=0.3, y_size=0.5, angle=0)
     solver.update_er_with_mask(mask=mask, layer_index=1)
     
     solver.add_layer(material_name="air", thickness=0.5, is_homogeneous=True)
@@ -2550,7 +2571,7 @@ def example_large_sweep_chunking():
     
     solver.add_layer(material_name="Si", thickness=0.5, is_homogeneous=False)
     shape_gen = ShapeGenerator.from_solver(solver)
-    mask = shape_gen.generate_rectangle_mask(width=0.4, height=0.2, angle=45)
+    mask = shape_gen.generate_rectangle_mask(x_size=0.4, y_size=0.2, angle=45)
     solver.update_er_with_mask(mask=mask, layer_index=0)
     
     # Process 1000 angles
@@ -2918,7 +2939,7 @@ def example_polarization_analysis():
     # Create elliptical pattern
     shape_gen = ShapeGenerator.from_solver(solver)
     # Create an elongated pattern using a rectangle to simulate ellipse
-    mask = shape_gen.generate_rectangle_mask(center=(0, 0), width=0.3, height=0.5, angle=0)
+    mask = shape_gen.generate_rectangle_mask(center=(0, 0), x_size=0.3, y_size=0.5, angle=0)
     solver.update_er_with_mask(mask=mask, layer_index=1)
     
     solver.add_layer(material_name="air", thickness=0.5, is_homogeneous=True)

@@ -5,7 +5,7 @@ The `torchrdit.gds` module provides functionality to export photonic structure m
 
 ## Key Features
 - Export binary masks to GDS format with JSON vertex data
-- Import masks from GDS JSON files  
+- Import masks from GDS JSON files
 - Support for complex topologies including holes and disconnected regions
 - Batch processing for multiple masks
 - Both Cartesian and non-Cartesian lattice systems
@@ -16,7 +16,7 @@ The `torchrdit.gds` module provides functionality to export photonic structure m
 
 ### mask_to_gds
 ```python
-mask_to_gds(mask, layout, cell_name, file_path, smooth=0.01, padding=20, 
+mask_to_gds(mask, layout, cell_name, file_path, smooth=0.01, padding=20,
             connectivity=1, morph_separate=False)
 ```
 
