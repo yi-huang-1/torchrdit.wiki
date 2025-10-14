@@ -152,6 +152,8 @@ the electromagnetic response of different regions in the simulated structure.
 - `is_dispersive` _bool_ - Whether the layer's material has frequency-dependent properties.
 - `is_optimize` _bool_ - Whether the layer's parameters are subject to optimization.
 - `is_solved` _bool_ - Whether the electromagnetic response of this layer has been solved.
+- `slice_count` _int_ - Number of identical sub-slices used to discretize the layer
+  thickness during propagation calculations. Defaults to 1 (no slicing).
 - `ermat` _torch.Tensor, optional_ - Permittivity distribution matrix.
 - `urmat` _torch.Tensor, optional_ - Permeability distribution matrix.
 - `kermat` _torch.Tensor, optional_ - Fourier-transformed permittivity matrix.
@@ -256,7 +258,13 @@ Set the thickness of the layer.
 def slice_count() -> int
 ```
 
-Number of identical sub-slices the layer should be divided into.
+Number of identical sub-slices used when propagating through the layer.
+
+**Returns**:
+
+- `int` - Count of slices the solver will use when expanding this layer
+  into thinner segments for Redheffer star-matrix composition.
+  A value of 1 means no additional slicing.
 
 <a id="torchrdit.layers.Layer.slice_count"></a>
 
@@ -268,6 +276,10 @@ def slice_count(count: int) -> None
 ```
 
 Set the number of identical sub-slices used for this layer.
+
+Increasing the slice count allows the solver to model thick layers by
+re-using the same material response multiple times with reduced
+thickness per slice. The value must be a positive integer.
 
 <a id="torchrdit.layers.Layer.material_name"></a>
 
@@ -1173,6 +1185,10 @@ reflection region) and subsequent layers building upward.
   optimization procedures. Default is False.
 - `is_dispersive` _bool_ - Whether the material has frequency-dependent properties.
   Default is False.
+- `slice_count` _int_ - Number of identical sub-slices to use when propagating
+  through this layer. Values greater than 1 split the layer
+  thickness evenly and repeatedly combine the slice scattering
+  matrices. Default is 1.
   
 
 **Notes**:
@@ -1199,6 +1215,7 @@ layer that has the same thickness, material name, and other properties.
 **Arguments**:
 
 - `layer_index` _int_ - Index of the layer to convert in the layers list.
+  The existing layer's slice_count is preserved for the replacement.
   
   Keywords:
   convert layer, homogeneous layer, layer modification
@@ -1219,6 +1236,7 @@ layer that has the same thickness, material name, and other properties.
 **Arguments**:
 
 - `layer_index` _int_ - Index of the layer to convert in the layers list.
+  The existing layer's slice_count is preserved for the replacement.
   
   Keywords:
   convert layer, grating layer, patterned layer, layer modification
