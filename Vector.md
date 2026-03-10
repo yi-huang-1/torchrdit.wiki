@@ -36,7 +36,7 @@ YO, XO = torch.meshgrid(coords, coords, indexing="ij")
 generator = TangentFieldGenerator(
     lattice_t1=torch.tensor([1.0, 0.0], dtype=mask.dtype, device=device),
     lattice_t2=torch.tensor([0.0, 1.0], dtype=mask.dtype, device=device),
-    kdim=(9, 9),
+    harmonics=(9, 9),
     fourier_loss_weight=1e-2,
     smoothness_loss_weight=1e-3,
     steps=2,
@@ -391,7 +391,7 @@ def compute_tangent_field(mask: torch.Tensor,
                           YO: torch.Tensor,
                           lattice_t1: torch.Tensor,
                           lattice_t2: torch.Tensor,
-                          kdim: Tuple[int, int],
+                          harmonics: Tuple[int, int],
                           *,
                           scheme: str = "POL",
                           fourier_loss_weight: float = 1e-2,
@@ -408,7 +408,7 @@ Compute tangent fields via ``TangentFieldGenerator``.
 - `YO` _torch.Tensor_ - Y-coordinate grid with the same shape as ``mask``.
 - `lattice_t1` _torch.Tensor_ - First lattice vector in real space.
 - `lattice_t2` _torch.Tensor_ - Second lattice vector in real space.
-- `kdim` _Tuple[int, int]_ - Number of Fourier harmonics along each axis.
+- `harmonics` _Tuple[int, int]_ - Number of Fourier harmonics along each axis.
 - `scheme` _str_ - Tangent vector scheme used for Fast Fourier Factorization.
   
   * ``"POL"`` – global-magnitude normalized polarization vectors.

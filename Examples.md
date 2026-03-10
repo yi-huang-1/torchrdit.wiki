@@ -1,6 +1,6 @@
 # TorchRDIT Examples
 
-This page contains examples showing how to use TorchRDIT for common electromagnetic simulation tasks. The official repository includes many examples in the `examples/` folder that demonstrate different aspects of the library.
+This page contains examples showing how to use TorchRDIT for common electromagnetic simulation tasks. The official repository includes many examples in the `torchrdit/examples/` folder that demonstrate different aspects of the library.
 
 ## Example Categories
 
@@ -30,7 +30,7 @@ The examples are organized into several categories:
 To run any of the examples, navigate to the repository root and run:
 
 ```bash
-python examples/example_gmrf_variable_optimize.py
+uv run python torchrdit/examples/example_gmrf_variable_optimize.py
 ```
 
 Most examples generate visualization outputs automatically, which are saved to the same directory. The examples use relative imports, so they must be run from the repository root.
@@ -43,7 +43,7 @@ The examples require the following dependencies:
 - Matplotlib
 - tqdm (for progress bars in optimization examples)
 
-Some examples also require the data files included in the `examples` directory:
+Some examples also require the data files included in the `torchrdit/examples` directory:
 - `Si_C-e.txt` - Silicon Carbide permittivity data
 - `SiO2-e.txt` - Silicon Dioxide permittivity data
 
@@ -132,17 +132,27 @@ device.update_er_with_mask(mask=mask, layer_index=0)
 ### Dispersive Materials
 
 ```python
-# Creating materials with dispersion from data files
-material_sic = create_material(
-    name='SiC',
-    dielectric_dispersion=True,
-    user_dielectric_file='Si_C-e.txt',
-    data_format='freq-eps',
-    data_unit='thz'
-)
+# Dispersive materials are typically specified via `dielectric_file` in a config.
+# When loading a JSON config file, relative `dielectric_file` paths resolve automatically:
+# config directory → caller script directory → current working directory.
+#
+# Recommended usage (portable, no `base_path` required):
+from torchrdit.builder import SolverBuilder
 
-# Visualize fitted permittivity
-display_fitted_permittivity(device, fig_ax=axes)
+config = {
+    "algorithm": "RCWA",
+    "wavelengths": [1.55],
+    "grids": [64, 64],
+    "harmonics": [3, 3],
+    "materials": {
+        "SiC": {"dielectric_dispersion": True, "dielectric_file": "Si_C-e.txt", "data_format": "freq-eps", "data_unit": "thz"},
+    },
+    "layers": [{"material": "SiC", "thickness": 0.1, "is_homogeneous": True}],
+}
+builder = SolverBuilder().from_config(config)
+solver = builder.build()
+src = solver.add_source(theta=0.0, phi=0.0, pte=1.0, ptm=0.0)
+results = solver.solve(src)
 ```
 
 ### Automatic Differentiation
@@ -164,32 +174,29 @@ print(f"The gradient with respect to the mask is {torch.mean(mask.grad)}")
 ### Optimization
 
 ```python
-# Define an objective function
-def objective_GMRF(dev, src, radius):
-    # ... calculation logic
-    return loss
+import torch
+from torchrdit.solver import get_solver_builder
 
-# Optimization loop
-for epoch in trange(num_epochs):
-    # Zero gradients
-    optimizer.zero_grad()
+# Use builder API for optimization
+# Enable gradient tracking on parameters
+mask.requires_grad = True
 
-    # Forward pass
-    loss = objective_GMRF(dev, src, radius)
+# Forward solve
+    data = device.solve(src)
 
-    # Backward pass
-    loss.backward()
+    # Compute loss and backward pass
+loss = -torch.sum(data.transmission[0])
+loss.backward()
 
-    # Update parameters
-    optimizer.step()
-```
+# Access gradients for optimization
+print(f"The gradient with respect to the mask is {torch.mean(mask.grad)}")
 
 These examples demonstrate the key capabilities of TorchRDIT, including differentiable simulation, optimization, and support for complex geometries and materials.
 
 ## Available Example Files
 
 
-### example_gds_export
+### torchrdit/examples/example_gds_export.py
 
 # Example - GDS Export/Import for Photonic Structures
 
@@ -262,18 +269,18 @@ um = 1.0
 nm = 1e-3 * um
 
 # Create coordinate grid
-rdim = [256, 256]  # Resolution
+grids = [256, 256]  # Resolution
 size = 2.0 * um    # Physical size
 
 # Cartesian coordinate system
 X, Y = torch.meshgrid(
-    torch.linspace(-size/2, size/2, rdim[0]),
-    torch.linspace(-size/2, size/2, rdim[1]),
+    torch.linspace(-size/2, size/2, grids[0]),
+    torch.linspace(-size/2, size/2, grids[1]),
     indexing='xy'
 )
 
 # Initialize shape generator
-shape_gen = ShapeGenerator(X, Y, rdim)
+shape_gen = ShapeGenerator(X, Y, grids)
 
 print("\n1. Simple Shapes Export")
 print("-" * 40)
@@ -334,7 +341,7 @@ print("-" * 40)
 # - One hole contains a triangular island (nested structure)
 
 # Initialize mask
-complex_mask = torch.zeros(rdim)
+complex_mask = torch.zeros(grids)
 
 # Step 1: Create main rectangle
 # This could represent a photonic device or waveguide section
@@ -347,8 +354,8 @@ complex_mask[rect_top:rect_bottom, rect_left:rect_right] = 1
 hole1_center_row, hole1_center_col = 128, 80
 hole1_radius = 20
 
-for i in range(rdim[0]):
-    for j in range(rdim[1]):
+for i in range(grids[0]):
+    for j in range(grids[1]):
         if rect_top <= i < rect_bottom and rect_left <= j < rect_right:
             dist = np.sqrt((i - hole1_center_row)**2 + (j - hole1_center_col)**2)
             if dist < hole1_radius:
@@ -359,8 +366,8 @@ for i in range(rdim[0]):
 hole2_center_row, hole2_center_col = 128, 150
 hole2_radius = 35
 
-for i in range(rdim[0]):
-    for j in range(rdim[1]):
+for i in range(grids[0]):
+    for j in range(grids[1]):
         if rect_top <= i < rect_bottom and rect_left <= j < rect_right:
             dist = np.sqrt((i - hole2_center_row)**2 + (j - hole2_center_col)**2)
             if dist < hole2_radius:
@@ -394,8 +401,8 @@ def point_in_triangle(px, py, v0, v1, v2):
     return not (has_neg and has_pos)
 
 # Add triangle inside Hole 2
-for i in range(rdim[0]):
-    for j in range(rdim[1]):
+for i in range(grids[0]):
+    for j in range(grids[1]):
         dist_to_hole2 = np.sqrt((i - hole2_center_row)**2 + (j - hole2_center_col)**2)
         if dist_to_hole2 < hole2_radius:
             if point_in_triangle(i, j, triangle_vertices[0], triangle_vertices[1], triangle_vertices[2]):
@@ -517,8 +524,8 @@ lattice_t1 = torch.tensor([a/2, -a*np.sqrt(3)/2])
 lattice_t2 = torch.tensor([a/2, a*np.sqrt(3)/2])
 
 # Create parametric coordinates
-vec_p = torch.linspace(-0.5, 0.5, rdim[0])
-vec_q = torch.linspace(-0.5, 0.5, rdim[1])
+vec_p = torch.linspace(-0.5, 0.5, grids[0])
+vec_q = torch.linspace(-0.5, 0.5, grids[1])
 mesh_q, mesh_p = torch.meshgrid(vec_q, vec_p, indexing="xy")
 
 # Transform to physical coordinates using lattice vectors
@@ -526,7 +533,7 @@ X_hex = mesh_p * lattice_t1[0] + mesh_q * lattice_t2[0]
 Y_hex = mesh_p * lattice_t1[1] + mesh_q * lattice_t2[1]
 
 # Create shape generator for hexagonal lattice
-shape_gen_hex = ShapeGenerator(X_hex, Y_hex, rdim, lattice_t1=lattice_t1, lattice_t2=lattice_t2)
+shape_gen_hex = ShapeGenerator(X_hex, Y_hex, grids, lattice_t1=lattice_t1, lattice_t2=lattice_t2)
 
 # Create a pattern on hexagonal lattice
 hex_mask = shape_gen_hex.generate_circle_mask(
@@ -596,7 +603,7 @@ plt.close()
 print(f"\n✓ Summary visualization saved to: {output_dir / 'gds_export_summary.png'}")
 ```
 
-### example_gmrf_dispersive
+### torchrdit/examples/example_gmrf_dispersive.py
 
 # Example - GMRF with hexagonal unit cells with dispersive materials (Builder Pattern)
 
@@ -834,7 +841,7 @@ for i in range(len(torchrdit_sim.lam0)):
 
 ```
 
-### example_gmrf_rdit
+### torchrdit/examples/example_gmrf_rdit.py
 
 # Example - GMRF with hexagonal unit cells using R-DIT
 
@@ -1146,7 +1153,7 @@ except ValueError as e:
     print(f"Could not analyze (1,0) order: {e}")
 ```
 
-### example_gmrf_variable_optimize
+### torchrdit/examples/example_gmrf_variable_optimize.py
 
 # Example - Optimization of a guided-mode resonance filter (GMRF)
 
@@ -1209,7 +1216,7 @@ DEGREES = np.pi / 180
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def GMRF_simulator(radius, lams, rdit_orders=10, kdims=9, is_showinfo=False):
+def GMRF_simulator(radius, lams, rdit_orders=10, harmonicss=9, is_showinfo=False):
     """
     Simulate the GMRF device with the given parameters.
 
@@ -1217,7 +1224,7 @@ def GMRF_simulator(radius, lams, rdit_orders=10, kdims=9, is_showinfo=False):
         radius: Radius of the holes in the hexagonal pattern
         lams: Array of wavelengths to simulate
         rdit_orders: Number of orders for the RDIT algorithm
-        kdims: Dimensions of the k-space grid
+        harmonicss: Dimensions of the k-space grid
         is_showinfo: Whether to show additional info during simulation
 
     Returns:
@@ -1257,7 +1264,7 @@ def GMRF_simulator(radius, lams, rdit_orders=10, kdims=9, is_showinfo=False):
     builder.with_algorithm(Algorithm.RDIT)
     builder.with_precision(Precision.DOUBLE)
     builder.with_real_dimensions([512, 512])
-    builder.with_k_dimensions([kdims, kdims])
+    builder.with_k_dimensions([harmonicss, harmonicss])
     builder.with_wavelengths(lams)
     builder.with_length_unit("um")
     builder.with_lattice_vectors(t1, t2)
@@ -1530,7 +1537,7 @@ def setup_gmrf_solver(lam_opt):
     material_fs = create_material(name="FusedSilica", permittivity=n_fs**2)
 
     r_dit_order = 10
-    kdims = 9
+    harmonicss = 9
 
     # Create and configure solver using Builder pattern
     builder = get_solver_builder()
@@ -1539,7 +1546,7 @@ def setup_gmrf_solver(lam_opt):
     builder.with_algorithm(Algorithm.RDIT)
     builder.with_precision(Precision.DOUBLE)
     builder.with_real_dimensions([512, 512])
-    builder.with_k_dimensions([kdims, kdims])
+    builder.with_k_dimensions([harmonicss, harmonicss])
     builder.with_wavelengths(lam_opt)
     builder.with_length_unit("um")
     builder.with_lattice_vectors(t1, t2)
@@ -1623,7 +1630,7 @@ def main():
 
     # Simulate at a single wavelength
     lam00 = np.array([1540 * NM])
-    data_rdit = GMRF_simulator(r0_rdit, lam00, rdit_orders=10, kdims=15, is_showinfo=False)
+    data_rdit = GMRF_simulator(r0_rdit, lam00, rdit_orders=10, harmonicss=15, is_showinfo=False)
 
     # Print efficiency and calculate gradient
     print(f"The T efficiency (R-DIT) is {data_rdit.transmission[0].to('cpu') * 100:.2f}%")
@@ -1645,7 +1652,7 @@ def main():
     lam2 = 1550 * NM
     lamswp_gmrf = np.linspace(lam1, lam2, nlam, endpoint=True)
 
-    data_gmrfswp_rdit = GMRF_simulator(r1_rdit, lamswp_gmrf, rdit_orders=10, kdims=11)
+    data_gmrfswp_rdit = GMRF_simulator(r1_rdit, lamswp_gmrf, rdit_orders=10, harmonicss=11)
 
     # Plot initial spectrum
     fig, ax = plot_spectrum(lamswp0=lamswp_gmrf, data_rdit=data_gmrfswp_rdit)
@@ -1673,7 +1680,7 @@ def main():
     print("-" * 70)
 
     # Simulate optimized design
-    data_optimized_rdit = GMRF_simulator(r_optimized.detach(), lamswp_gmrf, rdit_orders=10, kdims=9, is_showinfo=True)
+    data_optimized_rdit = GMRF_simulator(r_optimized.detach(), lamswp_gmrf, rdit_orders=10, harmonicss=9, is_showinfo=True)
 
     # Plot comparison
     fig, ax = plot_spectrum_compare_opt(lamswp0=lamswp_gmrf, data_org=data_gmrfswp_rdit, data_opt=data_optimized_rdit)
@@ -1695,7 +1702,7 @@ if __name__ == "__main__":
 
 ```
 
-### example_source_batching
+### torchrdit/examples/example_source_batching.py
 
 Example: Source Batching for Efficient Multi-Angle and Multi-Polarization Simulations
 
@@ -1747,8 +1754,8 @@ def example_angle_sweep():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),  # 1.55 μm wavelength
-        rdim=[512, 512],
-        kdim=[5, 5],
+        grids=[512, 512],
+        harmonics=[5, 5],
         device='cpu'
     )
     
@@ -1864,8 +1871,8 @@ def example_polarization_sweep():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[5, 5],
+        grids=[256, 256],
+        harmonics=[5, 5],
         device='cpu'
     )
     
@@ -1999,8 +2006,8 @@ def example_optimization_with_batched_sources():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[5, 5],
+        grids=[256, 256],
+        harmonics=[5, 5],
         device='cpu'
     )
     
@@ -2144,8 +2151,8 @@ def example_wavelength_and_angle_sweep():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=wavelengths,
-        rdim=[256, 256],
-        kdim=[5, 5],
+        grids=[256, 256],
+        harmonics=[5, 5],
         device='cpu'
     )
     
@@ -2241,7 +2248,2987 @@ if __name__ == "__main__":
     main()
 ```
 
-### source_batching_advanced
+### torchrdit/examples/interface/example_gds_export.py
+
+# Example - GDS Export/Import for Photonic Structures
+
+This is a direct interface-folder copy of `torchrdit/examples/example_gds_export.py`
+(no solver usage or harmonics selection involved).
+
+This example demonstrates the GDS (GDSII) export and import functionality in TorchRDIT.
+The GDS format is the industry standard for photonics and semiconductor fabrication,
+enabling seamless integration with fabrication workflows.
+
+This example covers:
+1. Basic GDS export for simple shapes
+2. Complex topology with holes and islands
+3. Batch processing of multiple masks
+4. Import and reconstruction from GDS files
+5. Parameter optimization for different geometries
+
+The GDS functionality supports:
+- Complex geometries with holes and disconnected regions
+- Both Cartesian and non-Cartesian lattice systems
+- High-fidelity reconstruction (IoU > 0.9)
+- Shapes extending beyond image boundaries
+- Batch processing for design variations
+
+Keywords: GDS, GDSII, export, import, fabrication, mask, photonics, complex topology, holes
+
+```python
+"""
+# Example - GDS Export/Import for Photonic Structures
+
+This is a direct interface-folder copy of `torchrdit/examples/example_gds_export.py`
+(no solver usage or harmonics selection involved).
+
+This example demonstrates the GDS (GDSII) export and import functionality in TorchRDIT.
+The GDS format is the industry standard for photonics and semiconductor fabrication,
+enabling seamless integration with fabrication workflows.
+
+This example covers:
+1. Basic GDS export for simple shapes
+2. Complex topology with holes and islands
+3. Batch processing of multiple masks
+4. Import and reconstruction from GDS files
+5. Parameter optimization for different geometries
+
+The GDS functionality supports:
+- Complex geometries with holes and disconnected regions
+- Both Cartesian and non-Cartesian lattice systems
+- High-fidelity reconstruction (IoU > 0.9)
+- Shapes extending beyond image boundaries
+- Batch processing for design variations
+
+Keywords: GDS, GDSII, export, import, fabrication, mask, photonics, complex topology, holes
+"""
+
+import torch
+import numpy as np
+import matplotlib.pyplot as plt
+from pathlib import Path
+
+from torchrdit.shapes import ShapeGenerator
+from torchrdit.gds import mask_to_gds, gds_to_mask
+
+# Create output directory for GDS files
+output_dir = Path(__file__).parent / "gds_examples"
+output_dir.mkdir(parents=True, exist_ok=True)
+
+# =============================================================================
+# Part 1: Basic Setup and Simple Shapes
+# =============================================================================
+
+print("GDS Export/Import Example")
+print("=" * 60)
+
+# Define units (all dimensions in micrometers)
+um = 1.0
+nm = 1e-3 * um
+
+# Create coordinate grid
+grids = [256, 256]  # Resolution
+size = 2.0 * um    # Physical size
+
+# Cartesian coordinate system
+X, Y = torch.meshgrid(
+    torch.linspace(-size/2, size/2, grids[0]),
+    torch.linspace(-size/2, size/2, grids[1]),
+    indexing='xy'
+)
+
+# Initialize shape generator
+shape_gen = ShapeGenerator(X, Y, grids)
+
+print("\n1. Simple Shapes Export")
+print("-" * 40)
+
+# Example 1.1: Circle
+# A simple circular pattern - the most basic photonic structure
+circle_mask = shape_gen.generate_circle_mask(
+    center=(0.0, 0.0),      # Center at origin
+    radius=0.5 * um,        # 500 nm radius
+    soft_edge=0.001         # Small soft edge for smooth boundaries
+)
+
+# Export to GDS
+# The mask_to_gds function creates both .gds and .json files
+# - .gds file: Standard GDSII format readable by CAD tools
+# - .json file: Polygon vertices for reconstruction
+circle_gds_path = output_dir / "circle.gds"
+mask_to_gds(
+    mask=circle_mask,
+    layout=shape_gen.get_layout(),  # Coordinate system information
+    cell_name="CIRCLE_500NM",       # Cell name in GDS file
+    file_path=circle_gds_path,
+    smooth=0.001,                   # Low smoothing preserves circle shape
+    padding=20                      # Handle shapes near boundaries
+)
+print(f"✓ Exported circle to {circle_gds_path}")
+
+# Example 1.2: Rectangle with rotation
+# Rotated rectangles are common in photonic waveguides and couplers
+rect_mask = shape_gen.generate_rectangle_mask(
+    center=(0.2 * um, 0.1 * um),    # Offset from center
+    x_size=0.8 * um,
+    y_size=0.4 * um,
+    angle=30.0,                     # 30 degrees rotation
+    soft_edge=0.001
+)
+
+rect_gds_path = output_dir / "rectangle.gds"
+mask_to_gds(
+    mask=rect_mask,
+    layout=shape_gen.get_layout(),
+    cell_name="RECT_ROTATED_30DEG",
+    file_path=rect_gds_path,
+    smooth=0.001                    # Low smoothing for sharp corners
+)
+print(f"✓ Exported rectangle to {rect_gds_path}")
+
+# =============================================================================
+# Part 2: Complex Topology - Rectangle with Holes and Island
+# =============================================================================
+
+print("\n2. Complex Topology Export")
+print("-" * 40)
+
+# This example creates a complex structure that tests all GDS capabilities:
+# - A main rectangle (the device body)
+# - Two circular holes (could be air holes in a photonic crystal)
+# - One hole contains a triangular island (nested structure)
+
+# Initialize mask
+complex_mask = torch.zeros(grids)
+
+# Step 1: Create main rectangle
+# This could represent a photonic device or waveguide section
+rect_top, rect_bottom = 28, 228
+rect_left, rect_right = 53, 203
+complex_mask[rect_top:rect_bottom, rect_left:rect_right] = 1
+
+# Step 2: Create Hole 1 (simple circular hole)
+# Such holes are common in photonic crystals for bandgap engineering
+hole1_center_row, hole1_center_col = 128, 80
+hole1_radius = 20
+
+for i in range(grids[0]):
+    for j in range(grids[1]):
+        if rect_top <= i < rect_bottom and rect_left <= j < rect_right:
+            dist = np.sqrt((i - hole1_center_row)**2 + (j - hole1_center_col)**2)
+            if dist < hole1_radius:
+                complex_mask[i, j] = 0
+
+# Step 3: Create Hole 2 (larger hole that will contain an island)
+# This demonstrates support for nested structures
+hole2_center_row, hole2_center_col = 128, 150
+hole2_radius = 35
+
+for i in range(grids[0]):
+    for j in range(grids[1]):
+        if rect_top <= i < rect_bottom and rect_left <= j < rect_right:
+            dist = np.sqrt((i - hole2_center_row)**2 + (j - hole2_center_col)**2)
+            if dist < hole2_radius:
+                complex_mask[i, j] = 0
+
+# Step 4: Add triangular island inside Hole 2
+# This could represent a resonator or coupling element
+triangle_side = 25
+triangle_height = triangle_side * np.sqrt(3) / 2
+
+# Define triangle vertices (equilateral triangle)
+triangle_vertices = [
+    (hole2_center_row - triangle_height * 2/3, hole2_center_col),
+    (hole2_center_row + triangle_height/3, hole2_center_col - triangle_side/2),
+    (hole2_center_row + triangle_height/3, hole2_center_col + triangle_side/2)
+]
+
+# Helper function to check if point is inside triangle
+def point_in_triangle(px, py, v0, v1, v2):
+    """Check if point (px, py) is inside triangle defined by vertices v0, v1, v2."""
+    def sign(p1, p2, p3):
+        return (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1])
+    
+    d1 = sign((px, py), v0, v1)
+    d2 = sign((px, py), v1, v2)
+    d3 = sign((px, py), v2, v0)
+    
+    has_neg = (d1 < 0) or (d2 < 0) or (d3 < 0)
+    has_pos = (d1 > 0) or (d2 > 0) or (d3 > 0)
+    
+    return not (has_neg and has_pos)
+
+# Add triangle inside Hole 2
+for i in range(grids[0]):
+    for j in range(grids[1]):
+        dist_to_hole2 = np.sqrt((i - hole2_center_row)**2 + (j - hole2_center_col)**2)
+        if dist_to_hole2 < hole2_radius:
+            if point_in_triangle(i, j, triangle_vertices[0], triangle_vertices[1], triangle_vertices[2]):
+                complex_mask[i, j] = 1
+
+# Export complex topology
+# For shapes with holes, higher smoothing values prevent numerical issues
+complex_gds_path = output_dir / "complex_topology.gds"
+mask_to_gds(
+    mask=complex_mask,
+    layout=shape_gen.get_layout(),
+    cell_name="COMPLEX_WITH_HOLES",
+    file_path=complex_gds_path,
+    smooth=0.1,                     # Higher smoothing for complex shapes
+    padding=20,                     # Handle boundary shapes
+    connectivity=1,                 # 4-connectivity for better separation
+    morph_separate=False            # Don't apply morphological separation
+)
+print(f"✓ Exported complex topology to {complex_gds_path}")
+
+# =============================================================================
+# Part 3: Import and Reconstruction
+# =============================================================================
+
+print("\n3. Import and Reconstruction")
+print("-" * 40)
+
+# Import the complex topology back from GDS
+# The gds_to_mask function reads the JSON file created during export
+json_path = complex_gds_path.with_suffix('.json')
+reconstructed_complex = gds_to_mask(json_path, shape_gen, soft_edge=0.0)
+
+# Calculate reconstruction quality using IoU (Intersection over Union)
+def calculate_iou(mask1, mask2, threshold=0.5):
+    """Calculate IoU between two masks."""
+    binary1 = (mask1 > threshold).float()
+    binary2 = (mask2 > threshold).float()
+    
+    intersection = (binary1 * binary2).sum()
+    union = binary1.sum() + binary2.sum() - intersection
+    
+    if union == 0:
+        return 1.0 if intersection == 0 else 0.0
+    
+    return (intersection / union).item()
+
+iou = calculate_iou(complex_mask, reconstructed_complex)
+print(f"✓ Reconstruction IoU: {iou:.4f} (>0.9 is excellent)")
+
+# Visualize the comparison
+fig, axes = plt.subplots(1, 3, figsize=(15, 5))
+
+# Original mask
+im1 = axes[0].imshow(complex_mask.numpy(), cmap='gray', vmin=0, vmax=1)
+axes[0].set_title('Original Mask')
+axes[0].axis('off')
+
+# Reconstructed mask
+im2 = axes[1].imshow(reconstructed_complex.numpy(), cmap='gray', vmin=0, vmax=1)
+axes[1].set_title(f'Reconstructed (IoU={iou:.3f})')
+axes[1].axis('off')
+
+# Difference
+diff = torch.abs(complex_mask - reconstructed_complex)
+im3 = axes[2].imshow(diff.numpy(), cmap='hot', vmin=0, vmax=1)
+axes[2].set_title('Absolute Difference')
+axes[2].axis('off')
+
+plt.tight_layout()
+plt.savefig(output_dir / "complex_topology_comparison.png", dpi=150)
+plt.close()
+
+# =============================================================================
+# Part 4: Batch Processing
+# =============================================================================
+
+print("\n4. Batch Processing")
+print("-" * 40)
+
+# Create multiple design variations
+# This is useful for parameter sweeps or design optimization
+batch_masks = []
+radii = [0.3, 0.4, 0.5, 0.6]  # Different circle radii in um
+
+for i, radius in enumerate(radii):
+    # Create circles with different radii
+    mask = shape_gen.generate_circle_mask(
+        center=(0.0, 0.0),
+        radius=radius * um,
+        soft_edge=0.001
+    )
+    batch_masks.append(mask)
+
+# Batch export - creates multiple GDS files with index suffixes
+batch_gds_path = output_dir / "batch_circles.gds"
+gds_paths = mask_to_gds(
+    mask=batch_masks,                   # List of masks
+    layout=shape_gen.get_layout(),
+    cell_name="CIRCLE_SWEEP",          # Will be appended with _0, _1, etc.
+    file_path=batch_gds_path,          # Will create batch_circles_0.gds, etc.
+    smooth=0.001
+)
+
+print(f"✓ Exported {len(gds_paths)} masks in batch mode")
+for i, path in enumerate(gds_paths):
+    print(f"  - Radius {radii[i]} um: {path}")
+
+# =============================================================================
+# Part 5: Non-Cartesian Lattice Example
+# =============================================================================
+
+print("\n5. Non-Cartesian Lattice")
+print("-" * 40)
+
+# Create a hexagonal lattice system
+# Common in photonic crystals and metamaterials
+a = 1.0 * um  # Lattice constant
+lattice_t1 = torch.tensor([a/2, -a*np.sqrt(3)/2])
+lattice_t2 = torch.tensor([a/2, a*np.sqrt(3)/2])
+
+# Create parametric coordinates
+vec_p = torch.linspace(-0.5, 0.5, grids[0])
+vec_q = torch.linspace(-0.5, 0.5, grids[1])
+mesh_q, mesh_p = torch.meshgrid(vec_q, vec_p, indexing="xy")
+
+# Transform to physical coordinates using lattice vectors
+X_hex = mesh_p * lattice_t1[0] + mesh_q * lattice_t2[0]
+Y_hex = mesh_p * lattice_t1[1] + mesh_q * lattice_t2[1]
+
+# Create shape generator for hexagonal lattice
+shape_gen_hex = ShapeGenerator(X_hex, Y_hex, grids, lattice_t1=lattice_t1, lattice_t2=lattice_t2)
+
+# Create a pattern on hexagonal lattice
+hex_mask = shape_gen_hex.generate_circle_mask(
+    center=(0.0, 0.0),
+    radius=0.3 * um,
+    soft_edge=0.001
+)
+
+# Export hexagonal lattice pattern
+hex_gds_path = output_dir / "hexagonal_pattern.gds"
+mask_to_gds(
+    mask=hex_mask,
+    layout=shape_gen_hex.get_layout(),
+    cell_name="HEX_LATTICE_CIRCLE",
+    file_path=hex_gds_path,
+    smooth=0.001
+)
+print(f"✓ Exported hexagonal lattice pattern to {hex_gds_path}")
+
+# =============================================================================
+# Part 6: Parameter Recommendations Summary
+# =============================================================================
+
+print("\n6. Parameter Recommendations")
+print("-" * 40)
+print("Smoothing parameter guidelines:")
+print("  - Simple shapes (circles, rectangles): smooth=0.001-0.005")
+print("  - Complex shapes with holes: smooth=0.1 or higher")
+print("  - Sharp corners needed: smooth=0 (no smoothing)")
+print("\nPadding guidelines:")
+print("  - Shapes fully within bounds: padding=0")
+print("  - Shapes near/crossing boundaries: padding=20-40")
+print("\nConnectivity options:")
+print("  - connectivity=1: 4-connectivity (better separation)")
+print("  - connectivity=2: 8-connectivity (preserves thin connections)")
+
+print("\n✓ Example completed successfully!")
+print(f"✓ GDS files saved to: {output_dir}/")
+
+# =============================================================================
+# Visualization of all created masks
+# =============================================================================
+
+# Create a summary figure
+fig, axes = plt.subplots(2, 3, figsize=(15, 10))
+axes = axes.flatten()
+
+# Plot all the masks we created
+masks_to_plot = [
+    (circle_mask, "Circle (r=0.5 μm)"),
+    (rect_mask, "Rectangle (30° rotation)"),
+    (complex_mask, "Complex topology"),
+    (reconstructed_complex, f"Reconstructed (IoU={iou:.3f})"),
+    (batch_masks[2], "Batch example (r=0.5 μm)"),
+    (hex_mask, "Hexagonal lattice")
+]
+
+for idx, (mask, title) in enumerate(masks_to_plot):
+    im = axes[idx].imshow(mask.numpy(), cmap='gray', vmin=0, vmax=1)
+    axes[idx].set_title(title)
+    axes[idx].axis('off')
+
+plt.tight_layout()
+plt.savefig(output_dir / "gds_export_summary.png", dpi=150, bbox_inches='tight')
+plt.close()
+
+print(f"\n✓ Summary visualization saved to: {output_dir / 'gds_export_summary.png'}")
+
+```
+
+### torchrdit/examples/interface/example_gmrf_dispersive.py
+
+# Example - GMRF with hexagonal unit cells with dispersive materials (interface solve)
+
+This reproduces `torchrdit/examples/example_gmrf_dispersive.py`, but runs the
+forward simulation through the regulated interface API:
+
+```python
+import torchrdit as tr
+results = tr.simulate(spec)
+```
+
+The plotting parameters and numerical constants match the original script.
+
+```python
+"""
+# Example - GMRF with hexagonal unit cells with dispersive materials (interface solve)
+
+This reproduces `torchrdit/examples/example_gmrf_dispersive.py`, but runs the
+forward simulation through the regulated interface API:
+
+```python
+import torchrdit as tr
+results = tr.simulate(spec)
+```
+
+The plotting parameters and numerical constants match the original script.
+"""
+
+from __future__ import annotations
+
+import os
+import numpy as np
+import torch
+
+import torchrdit as tr
+from torchrdit.constants import Algorithm, Precision
+from torchrdit.shapes import ShapeGenerator
+from torchrdit.solver import get_solver_builder
+from torchrdit.utils import create_material
+from torchrdit.viz import display_fitted_permittivity, plot_layer
+
+import matplotlib.pyplot as plt
+
+
+def main() -> None:
+    # units, normalizing all units to 'um'
+    um = 1
+    nm = 1e-3 * um
+    degrees = np.pi / 180
+
+    # angles of incident waves
+    theta = 0 * degrees
+    phi = 0 * degrees
+
+    # polarization
+    pte = 1
+    ptm = 0
+
+    # refractive index
+    n_SiO = 1.4496
+    n_SiN = 1.9360
+    n_fs = 1.5100
+
+    # dimensions of the cell
+    a = 1150 * nm
+    b = a * np.sqrt(3)
+
+    # radius of the holes on the top layer
+    r = 400 * nm
+
+    # thickness of each layer
+    h1 = torch.tensor(230 * nm, dtype=torch.float64)
+    h2 = torch.tensor(345 * nm, dtype=torch.float64)
+
+    # lattice vectors of the cell
+    t1 = torch.tensor([[a / 2, -a * np.sqrt(3) / 2]], dtype=torch.float64)
+    t2 = torch.tensor([[a / 2, a * np.sqrt(3) / 2]], dtype=torch.float64)
+
+    # -------------------------------------------------------------------------
+    # Plotting + material fitting section (matches original script parameters)
+    # -------------------------------------------------------------------------
+    torchrdit_sim = (
+        get_solver_builder()
+        .with_algorithm(Algorithm.RDIT)
+        .with_precision(Precision.DOUBLE)
+        .with_real_dimensions([512, 512])
+        .with_k_dimensions([21, 21])
+        .with_wavelengths(np.array([1540 * nm, 1550 * nm, 1560 * nm, 1570 * nm]))
+        .with_length_unit("um")
+        .with_lattice_vectors(t1, t2)
+        .build()
+    )
+
+    material_sic = create_material(
+        name="SiC",
+        dielectric_dispersion=True,
+        user_dielectric_file=os.path.join(os.path.dirname(__file__), "..", "Si_C-e.txt"),
+        data_format="freq-eps",
+        data_unit="thz",
+    )
+    material_sio2 = create_material(
+        name="SiO2",
+        dielectric_dispersion=True,
+        user_dielectric_file=os.path.join(os.path.dirname(__file__), "..", "SiO2-e.txt"),
+        data_format="freq-eps",
+        data_unit="thz",
+    )
+    material_sin = create_material(name="SiN", permittivity=n_SiN**2)
+    material_fs = create_material(name="FusedSilica", permittivity=n_fs**2)
+
+    torchrdit_sim.add_materials(material_list=[material_sic, material_sio2, material_sin, material_fs])
+    torchrdit_sim.update_trn_material(trn_material=material_fs)
+
+    torchrdit_sim.add_layer(material_name=material_sic, thickness=h1, is_homogeneous=False, is_optimize=True)
+    torchrdit_sim.add_layer(material_name=material_sin, thickness=h2, is_homogeneous=True, is_optimize=False)
+
+    shape_generator = ShapeGenerator.from_solver(torchrdit_sim)
+    c1 = shape_generator.generate_circle_mask(center=[0, b / 2], radius=r)
+    c2 = shape_generator.generate_circle_mask(center=[0, -b / 2], radius=r)
+    c3 = shape_generator.generate_circle_mask(center=[a / 2, 0], radius=r)
+    c4 = shape_generator.generate_circle_mask(center=[-a / 2, 0], radius=r)
+
+    mask = shape_generator.combine_masks(mask1=c1, mask2=c2, operation="union")
+    mask = shape_generator.combine_masks(mask1=mask, mask2=c3, operation="union")
+    mask = shape_generator.combine_masks(mask1=mask, mask2=c4, operation="union")
+    mask = (1 - mask).to(torch.float64)
+    layer_index = 0
+    torchrdit_sim.update_er_with_mask(mask=mask, layer_index=layer_index)
+
+    torchrdit_sim.get_layer_structure()
+
+    fig, axes = plt.subplots()
+    plot_layer(
+        torchrdit_sim,
+        layer_index=0,
+        func="real",
+        fig_ax=axes,
+        cmap="BuGn",
+        labels=("x (um)", "y (um)"),
+        title="layer 0",
+    )
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    output_filename = os.path.join(script_dir, f"{os.path.splitext(os.path.basename(__file__))[0]}_layer_0.png")
+    plt.savefig(output_filename, dpi=300)
+    plt.close(fig)
+
+    fig, axes = plt.subplots(2, 1, figsize=(10, 12))
+    display_fitted_permittivity(torchrdit_sim, fig_ax=axes)
+    output_filename = os.path.join(script_dir, f"{os.path.splitext(os.path.basename(__file__))[0]}_fitted_dispersive.png")
+    plt.savefig(output_filename, dpi=300)
+    plt.close(fig)
+
+    # -------------------------------------------------------------------------
+    # Interface simulation section (regulated)
+    # -------------------------------------------------------------------------
+    spec = {
+        "solver": {
+            "algorithm": "RDIT",
+            "precision": "DOUBLE",
+            "wavelengths": np.array([1540 * nm, 1550 * nm, 1560 * nm, 1570 * nm]),
+            "length_unit": "um",
+            "grids": [512, 512],
+            "harmonics": "auto",
+            "maxG": 441,
+            "lattice_vectors": {"t1": [float(t1[0, 0]), float(t1[0, 1])], "t2": [float(t2[0, 0]), float(t2[0, 1])]},
+            "trn_material": "FusedSilica",
+        },
+        "materials": {
+            "air": {"permittivity": 1.0},
+            "SiC": {
+                "dielectric_dispersion": True,
+                "dielectric_file": "../Si_C-e.txt",
+                "data_format": "freq-eps",
+                "data_unit": "thz",
+            },
+            "SiO2": {
+                "dielectric_dispersion": True,
+                "dielectric_file": "../SiO2-e.txt",
+                "data_format": "freq-eps",
+                "data_unit": "thz",
+            },
+            "SiN": {"permittivity": n_SiN**2},
+            "FusedSilica": {"permittivity": n_fs**2},
+        },
+        "vars": {"$mask": mask},
+        "layers": [
+            {
+                "material": "SiC",
+                "thickness": float(h1.item()),
+                "is_homogeneous": False,
+                "is_optimize": True,
+                "pattern": {
+                    "bg_material": "air",
+                    "method": "FFT",
+                    "shapes": [{"name": "m", "type": "mask", "value": "$mask"}],
+                    "layer_shape": "m",
+                },
+            },
+            {"material": "SiN", "thickness": float(h2.item()), "is_homogeneous": True, "is_optimize": False},
+        ],
+        "sources": {"theta": theta, "phi": phi, "pte": pte, "ptm": ptm},
+        "output": {"type": "torch"},
+    }
+
+    result = tr.simulate(spec)
+
+    # Print the efficiency at each wavelength
+    for i in range(len(spec["solver"]["wavelengths"])):
+        print(
+            f"The transmission efficiency at wavelength \t{spec['solver']['wavelengths'][i] * 1e3} nm is \t{result['efficiency']['transmission'][i] * 100}%"
+        )
+        print(
+            f"The reflection efficiency at wavelength \t{spec['solver']['wavelengths'][i] * 1e3} nm is \t{result['efficiency']['reflection'][i] * 100}%"
+        )
+
+    print("\n===== Demonstrating SolverResults API with Dispersive Materials =====\n")
+
+    # Example 1: Get zero-order field components
+    print("Example 1: Getting zero-order field components")
+    tx_field = result["field_fourier_coefficients"]["transmission"]["E"]["x"]
+    harmonics_x = tx_field.shape[1]
+    harmonics_y = tx_field.shape[2]
+    ix = harmonics_x // 2
+    iy = harmonics_y // 2
+    tx = tx_field[:, ix, iy]
+    ty = result["field_fourier_coefficients"]["transmission"]["E"]["y"][:, ix, iy]
+    tz = result["field_fourier_coefficients"]["transmission"]["E"]["z"][:, ix, iy]
+
+    rx = result["field_fourier_coefficients"]["reflection"]["E"]["x"][:, ix, iy]
+    ry = result["field_fourier_coefficients"]["reflection"]["E"]["y"][:, ix, iy]
+    rz = result["field_fourier_coefficients"]["reflection"]["E"]["z"][:, ix, iy]
+
+    print("Zero-order transmission field amplitudes (first wavelength):")
+    tx_amplitude = torch.abs(tx[0])
+    ty_amplitude = torch.abs(ty[0])
+    tz_amplitude = torch.abs(tz[0])
+    print(f"  x-component amplitude: {tx_amplitude.item():.6f}")
+    print(f"  y-component amplitude: {ty_amplitude.item():.6f}")
+    print(f"  z-component amplitude: {tz_amplitude.item():.6f}")
+
+    # Example 2: Analyzing phase for dispersive materials
+    print("\nExample 2: Phase analysis across multiple wavelengths")
+    tx_phase_rad = torch.angle(tx)
+    ty_phase_rad = torch.angle(ty)
+
+    rad_to_deg = 180.0 / np.pi
+
+    print("Phase of transmission x-component across wavelengths (in degrees):")
+    for i in range(len(spec["solver"]["wavelengths"])):
+        wavelength = spec["solver"]["wavelengths"][i] * 1e3
+        print(f"  Wavelength {wavelength:.1f} nm: {tx_phase_rad[i].item() * rad_to_deg:.2f}°")
+
+    # Example 3: Phase differences vs wavelength
+    print("\nExample 3: Phase differences between x and y components across wavelengths")
+    tx_ty_phase_diff = tx_phase_rad - ty_phase_rad
+    for i in range(len(spec["solver"]["wavelengths"])):
+        diff_deg = tx_ty_phase_diff[i].item() * rad_to_deg
+        while diff_deg > 180:
+            diff_deg -= 360
+        while diff_deg < -180:
+            diff_deg += 360
+        print(f"  Wavelength {spec['solver']['wavelengths'][i] * 1e3:.1f} nm: {diff_deg:.2f}°")
+
+    # Example 4: Diffraction efficiency vs wavelength
+    print("\nExample 4: Zero-order diffraction efficiency vs wavelength")
+    zero_order_t = result["diffraction_efficiency"]["transmission"][:, ix, iy]
+    zero_order_r = result["diffraction_efficiency"]["reflection"][:, ix, iy]
+
+    print("Zero-order efficiencies for each wavelength:")
+    for i in range(len(spec["solver"]["wavelengths"])):
+        wavelength = spec["solver"]["wavelengths"][i] * 1e3
+        print(f"  Wavelength {wavelength:.1f} nm:")
+        print(f"    Transmission: {zero_order_t[i].item() * 100:.4f}%")
+        print(f"    Reflection: {zero_order_r[i].item() * 100:.4f}%")
+        print(f"    Sum: {(zero_order_t[i].item() + zero_order_r[i].item()) * 100:.4f}%")
+
+    # Example 5: Analyzing propagating orders for each wavelength
+    print("\nExample 5: Propagating diffraction orders vs wavelength")
+    kzref = result["wavevectors"]["kz"]["reflection"]
+    for i in range(len(spec["solver"]["wavelengths"])):
+        wavelength = spec["solver"]["wavelengths"][i] * 1e3
+        kz_reshaped = kzref[i].reshape(harmonics_x, harmonics_y)
+        prop_orders = []
+        for ix2 in range(harmonics_x):
+            for iy2 in range(harmonics_y):
+                if torch.abs(torch.imag(kz_reshaped[ix2, iy2])) < 1e-6:
+                    prop_orders.append((ix2 - harmonics_x // 2, iy2 - harmonics_y // 2))
+        print(f"  Wavelength {wavelength:.1f} nm: {len(prop_orders)} propagating orders")
+        print(f"    Orders: {prop_orders}")
+
+    # Example 6: Exploring scattering matrix for dispersive materials
+    print("\nExample 6: Structure scattering matrix analysis")
+    s11 = result["scattering_matrix"]["structure"]["S11"]
+    s12 = result["scattering_matrix"]["structure"]["S12"]
+    print(f"S11 shape: {s11.shape} - Shows matrix for each wavelength ({len(spec['solver']['wavelengths'])} wavelengths)")
+    print("S-matrix values vary with wavelength due to material dispersion")
+
+    # Example 7: Effect of wavelength on wave vectors
+    print("\nExample 7: Wave vector analysis with dispersive materials")
+    print("Wave vectors are affected by wavelength-dependent material properties:")
+    print("kzref for different wavelengths:")
+    for i in range(len(spec["solver"]["wavelengths"])):
+        wavelength = spec["solver"]["wavelengths"][i] * 1e3
+        kzref_val = kzref[i].reshape(harmonics_x, harmonics_y)[(harmonics_x // 2, harmonics_y // 2)]
+        print(f"  Wavelength {wavelength:.1f} nm: kzref = {torch.abs(kzref_val).item():.6f}")
+
+    print("\nEnergy conservation check for dispersive system:")
+    for i in range(len(spec["solver"]["wavelengths"])):
+        wavelength = spec["solver"]["wavelengths"][i] * 1e3
+        total = result["efficiency"]["transmission"][i].item() + result["efficiency"]["reflection"][i].item()
+        print(f"  Wavelength {wavelength:.1f} nm: {total * 100:.4f}% (T+R)")
+
+
+if __name__ == "__main__":
+    main()
+
+```
+
+### torchrdit/examples/interface/example_gmrf_rdit.py
+
+# Example - GMRF with hexagonal unit cells using R-DIT (interface solve)
+
+This reproduces `torchrdit/examples/example_gmrf_rdit.py`, but runs the forward
+simulation through the regulated interface API:
+
+```python
+import torchrdit as tr
+results = tr.simulate(spec)
+```
+
+The plotting parameters and numerical constants match the original script.
+
+```python
+"""
+# Example - GMRF with hexagonal unit cells using R-DIT (interface solve)
+
+This reproduces `torchrdit/examples/example_gmrf_rdit.py`, but runs the forward
+simulation through the regulated interface API:
+
+```python
+import torchrdit as tr
+results = tr.simulate(spec)
+```
+
+The plotting parameters and numerical constants match the original script.
+"""
+
+from __future__ import annotations
+
+import os
+import numpy as np
+import torch
+
+import torchrdit as tr
+from torchrdit.constants import Algorithm, Precision
+from torchrdit.shapes import ShapeGenerator
+from torchrdit.solver import get_solver_builder
+from torchrdit.utils import create_material
+from torchrdit.viz import plot_cross_section, plot_layer
+
+import matplotlib.pyplot as plt
+
+
+def _get_diffraction_order_indices(field_x: torch.Tensor, order_x: int = 0, order_y: int = 0) -> tuple[int, int]:
+    harmonics_x = field_x.shape[1]
+    harmonics_y = field_x.shape[2]
+    cx = harmonics_x // 2
+    cy = harmonics_y // 2
+    ix = cx + int(order_x)
+    iy = cy + int(order_y)
+    if ix < 0 or ix >= harmonics_x or iy < 0 or iy >= harmonics_y:
+        raise ValueError(f"Diffraction order ({order_x}, {order_y}) is out of bounds")
+    return (ix, iy)
+
+
+def _get_all_diffraction_orders(field_x: torch.Tensor) -> list[tuple[int, int]]:
+    harmonics_x = field_x.shape[1]
+    harmonics_y = field_x.shape[2]
+    cx = harmonics_x // 2
+    cy = harmonics_y // 2
+    return [(ix - cx, iy - cy) for ix in range(harmonics_x) for iy in range(harmonics_y)]
+
+
+def _get_propagating_orders(kz_ref: torch.Tensor, *, field_x: torch.Tensor, wavelength_idx: int = 0) -> list[tuple[int, int]]:
+    harmonics_x = field_x.shape[1]
+    harmonics_y = field_x.shape[2]
+    kz = kz_ref[wavelength_idx].reshape(harmonics_x, harmonics_y)
+    cx = harmonics_x // 2
+    cy = harmonics_y // 2
+    orders: list[tuple[int, int]] = []
+    for ix in range(harmonics_x):
+        for iy in range(harmonics_y):
+            if torch.abs(torch.imag(kz[ix, iy])) < 1e-6:
+                orders.append((ix - cx, iy - cy))
+    return orders
+
+
+def main() -> None:
+    # units, normalizing all units to 'um'
+    um = 1
+    nm = 1e-3 * um
+    degrees = np.pi / 180
+
+    # angles of incident waves
+    theta = 0 * degrees
+    phi = 0 * degrees
+
+    # polarization
+    pte = 1
+    ptm = 0
+
+    # refractive index
+    n_SiO = 1.4496
+    n_SiN = 1.9360
+    n_fs = 1.5100
+
+    # dimensions of the cell
+    a = 1150 * nm
+    b = a * np.sqrt(3)
+
+    # radius of the holes on the top layer
+    r = 400 * nm
+
+    # thickness of each layer
+    h1 = torch.tensor(230 * nm, dtype=torch.float32)
+    h2 = torch.tensor(345 * nm, dtype=torch.float32)
+
+    # lattice vectors of the cell
+    t1 = torch.tensor([a / 2, -a * np.sqrt(3) / 2], dtype=torch.float32)
+    t2 = torch.tensor([a / 2, a * np.sqrt(3) / 2], dtype=torch.float32)
+
+    # -------------------------------------------------------------------------
+    # Plotting section (matches original script parameters)
+    # -------------------------------------------------------------------------
+    material_sio = create_material(name="SiO", permittivity=n_SiO**2)
+    material_sin = create_material(name="SiN", permittivity=n_SiN**2)
+    material_fs = create_material(name="FusedSilica", permittivity=n_fs**2)
+
+    builder = get_solver_builder()
+    builder.with_algorithm(Algorithm.RDIT)
+    builder.with_precision(Precision.DOUBLE)
+    builder.with_real_dimensions([512, 512])
+    builder.with_k_dimensions([9, 9])
+    builder.with_wavelengths(np.array([1540 * nm, 1550 * nm, 1560 * nm, 1570 * nm]))
+    builder.with_length_unit("um")
+    builder.with_lattice_vectors(t1, t2)
+    builder.add_material(material_sio)
+    builder.add_material(material_sin)
+    builder.add_material(material_fs)
+    builder.with_trn_material(material_fs)
+    builder.add_layer({"material": "SiO", "thickness": h1.item(), "is_homogeneous": False, "is_optimize": True})
+    builder.add_layer({"material": "SiN", "thickness": h2.item(), "is_homogeneous": True, "is_optimize": False})
+    dev1 = builder.build()
+
+    shapegen = ShapeGenerator.from_solver(dev1)
+    c1 = shapegen.generate_circle_mask(center=[0, b / 2], radius=r)
+    c2 = shapegen.generate_circle_mask(center=[0, -b / 2], radius=r)
+    c3 = shapegen.generate_circle_mask(center=[a / 2, 0], radius=r)
+    c4 = shapegen.generate_circle_mask(center=[-a / 2, 0], radius=r)
+
+    mask = shapegen.combine_masks(mask1=c1, mask2=c2, operation="union")
+    mask = shapegen.combine_masks(mask1=mask, mask2=c3, operation="union")
+    mask = shapegen.combine_masks(mask1=mask, mask2=c4, operation="union")
+    mask = (1 - mask).to(torch.float32)
+    mask.requires_grad = True
+    layer_index = 0
+    dev1.update_er_with_mask(mask=mask, layer_index=layer_index)
+
+    # plot the layer and save the figure
+    fig, axes = plt.subplots(figsize=(5, 5))
+    plot_layer(
+        dev1,
+        layer_index=layer_index,
+        func="real",
+        fig_ax=axes,
+        cmap="BuGn",
+        labels=("x (um)", "y (um)"),
+        title=f"layer {layer_index}",
+    )
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    output_filename = os.path.join(script_dir, f"{os.path.splitext(os.path.basename(__file__))[0]}_layer_{layer_index}.png")
+    plt.savefig(output_filename, dpi=300)
+    plt.close(fig)
+
+    # plot cross-sections of the layer stack structure
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+    plot_cross_section(
+        dev1,
+        plane="xz",
+        slice_position=0.0,
+        fig_ax=ax1,
+        title="XZ Cross-Section (y=0)\nHexagonal GMRF Structure",
+    )
+    plot_cross_section(
+        dev1,
+        plane="yz",
+        slice_position=0.0,
+        fig_ax=ax2,
+        title="YZ Cross-Section (x=0)\nHexagonal GMRF Structure",
+    )
+    plt.tight_layout()
+    cross_section_filename = os.path.join(script_dir, f"{os.path.splitext(os.path.basename(__file__))[0]}_cross_sections.png")
+    plt.savefig(cross_section_filename, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+    # -------------------------------------------------------------------------
+    # Interface simulation section (regulated)
+    # -------------------------------------------------------------------------
+    spec = {
+        "solver": {
+            "algorithm": "RDIT",
+            "precision": "DOUBLE",
+            "wavelengths": np.array([1540 * nm, 1550 * nm, 1560 * nm, 1570 * nm]),
+            "length_unit": "um",
+            "grids": [512, 512],
+            "harmonics": "auto",
+            "maxG": 81,
+            "lattice_vectors": {"t1": [float(t1[0]), float(t1[1])], "t2": [float(t2[0]), float(t2[1])]},
+            "trn_material": "FusedSilica",
+        },
+        "materials": {
+            "air": {"permittivity": 1.0},
+            "SiO": {"permittivity": n_SiO**2},
+            "SiN": {"permittivity": n_SiN**2},
+            "FusedSilica": {"permittivity": n_fs**2},
+        },
+        "vars": {"$mask": mask},
+        "layers": [
+            {
+                "material": "SiO",
+                "thickness": h1.item(),
+                "is_homogeneous": False,
+                "is_optimize": True,
+                "pattern": {
+                    "bg_material": "air",
+                    "method": "FFT",
+                    "shapes": [{"name": "m", "type": "mask", "value": "$mask"}],
+                    "layer_shape": "m",
+                },
+            },
+            {"material": "SiN", "thickness": h2.item(), "is_homogeneous": True, "is_optimize": False},
+        ],
+        "sources": {"theta": theta, "phi": phi, "pte": pte, "ptm": ptm},
+        "output": {"type": "torch"},
+    }
+
+    data = tr.simulate(spec)
+    lam0 = spec["solver"]["wavelengths"]
+
+    # Print the Efficiency each wavelength
+    for i in range(len(lam0)):
+        print(f"The transmission efficiency at wavelength \t{lam0[i] * 1e3} nm is \t{data['efficiency']['transmission'][i] * 100}%")
+        print(f"The reflection efficiency at wavelength \t{lam0[i] * 1e3} nm is \t{data['efficiency']['reflection'][i] * 100}%")
+
+    print("\n===== Demonstrating SolverResults API capabilities =====\n")
+
+    # Example 1: Get specific diffraction order indices
+    print("Example 1: Getting indices for specific diffraction orders")
+    try:
+        tx_field = data["field_fourier_coefficients"]["transmission"]["E"]["x"]
+        zero_order_idx = _get_diffraction_order_indices(tx_field, 0, 0)
+        first_order_idx = _get_diffraction_order_indices(tx_field, 1, 0)
+        print(f"Zero order (0,0) indices: {zero_order_idx}")
+        print(f"First order (1,0) indices: {first_order_idx}")
+    except ValueError as e:
+        print(f"Error getting order indices: {e}")
+
+    # Example 2: Get zero-order field components
+    print("\nExample 2: Getting zero-order field components")
+    ix, iy = _get_diffraction_order_indices(tx_field, 0, 0)
+    tx = tx_field[:, ix, iy]
+    ty = data["field_fourier_coefficients"]["transmission"]["E"]["y"][:, ix, iy]
+    tz = data["field_fourier_coefficients"]["transmission"]["E"]["z"][:, ix, iy]
+    print("Zero-order transmission field components (first wavelength):")
+    print(f"  x-component: {tx[0].item():.6f}")
+    print(f"  y-component: {ty[0].item():.6f}")
+    print(f"  z-component: {tz[0].item():.6f}")
+
+    rx = data["field_fourier_coefficients"]["reflection"]["E"]["x"][:, ix, iy]
+    ry = data["field_fourier_coefficients"]["reflection"]["E"]["y"][:, ix, iy]
+    rz = data["field_fourier_coefficients"]["reflection"]["E"]["z"][:, ix, iy]
+    print("Zero-order reflection field components (first wavelength):")
+    print(f"  x-component: {rx[0].item():.6f}")
+    print(f"  y-component: {ry[0].item():.6f}")
+    print(f"  z-component: {rz[0].item():.6f}")
+
+    # Example 3: Get efficiency for specific diffraction orders
+    print("\nExample 3: Getting efficiency for specific diffraction orders")
+    zero_order_t = data["diffraction_efficiency"]["transmission"][:, ix, iy]
+    zero_order_r = data["diffraction_efficiency"]["reflection"][:, ix, iy]
+    print(f"Zero-order transmission efficiency across wavelengths: {zero_order_t.detach().numpy()}")
+    print(f"Zero-order reflection efficiency across wavelengths: {zero_order_r.detach().numpy()}")
+
+    # Try to get a higher-order if available in the simulation
+    try:
+        ix10, iy10 = _get_diffraction_order_indices(tx_field, 1, 0)
+        first_order_t = data["diffraction_efficiency"]["transmission"][:, ix10, iy10]
+        print(f"First-order (1,0) transmission efficiency: {first_order_t.detach().numpy()}")
+    except ValueError as e:
+        print(f"Could not get first-order efficiency: {e}")
+
+    # Example 4: Get all available diffraction orders
+    print("\nExample 4: Getting all available diffraction orders")
+    all_orders = _get_all_diffraction_orders(tx_field)
+    print(f"All available diffraction orders (total: {len(all_orders)}):")
+    print(all_orders[:10])
+
+    # Example 5: Get propagating orders for a specific wavelength
+    print("\nExample 5: Getting propagating orders for the first wavelength")
+    kzref = data["wavevectors"]["kz"]["reflection"]
+    prop_orders = _get_propagating_orders(kzref, field_x=tx_field, wavelength_idx=0)
+    print(f"Propagating orders for wavelength {lam0[0] * 1e3} nm (total: {len(prop_orders)}):")
+    print(prop_orders)
+
+    # Example 6: Accessing raw scattering matrix data
+    print("\nExample 6: Accessing scattering matrix components")
+    s11_shape = data["scattering_matrix"]["structure"]["S11"].shape
+    s12_shape = data["scattering_matrix"]["structure"]["S12"].shape
+    print(f"Structure scattering matrix S11 shape: {s11_shape}")
+    print(f"Structure scattering matrix S12 shape: {s12_shape}")
+
+    # Example 7: Accessing wave vector information
+    print("\nExample 7: Accessing wave vector information")
+    print(f"kx shape: {data['wavevectors']['kx'].shape}")
+    print(f"ky shape: {data['wavevectors']['ky'].shape}")
+    print(f"Incident wave vector (kinc) shape: {data['wavevectors']['incident'].shape}")
+    print(f"Incident wave vector for first wavelength: {data['wavevectors']['incident'][0]}")
+
+    # Example 8: Extracting phase information
+    print("\nExample 8: Extracting phase information from field components")
+    tx_phase_rad = torch.angle(tx)
+    ty_phase_rad = torch.angle(ty)
+    tz_phase_rad = torch.angle(tz)
+    rx_phase_rad = torch.angle(rx)
+    ry_phase_rad = torch.angle(ry)
+    rz_phase_rad = torch.angle(rz)
+    rad_to_deg = 180.0 / np.pi
+
+    print("Phase of transmission field components (in degrees):")
+    for i in range(len(lam0)):
+        wavelength = lam0[i] * 1e3
+        print(f"  Wavelength {wavelength:.1f} nm:")
+        print(f"    x-component: {tx_phase_rad[i].item() * rad_to_deg:.2f}°")
+        print(f"    y-component: {ty_phase_rad[i].item() * rad_to_deg:.2f}°")
+        print(f"    z-component: {tz_phase_rad[i].item() * rad_to_deg:.2f}°")
+
+    print("\nPhase of reflection field components (in degrees):")
+    for i in range(len(lam0)):
+        wavelength = lam0[i] * 1e3
+        print(f"  Wavelength {wavelength:.1f} nm:")
+        print(f"    x-component: {rx_phase_rad[i].item() * rad_to_deg:.2f}°")
+        print(f"    y-component: {ry_phase_rad[i].item() * rad_to_deg:.2f}°")
+        print(f"    z-component: {rz_phase_rad[i].item() * rad_to_deg:.2f}°")
+
+    # Example 9: Phase difference between field components
+    print("\nExample 9: Phase difference between field components")
+    tx_ty_phase_diff = tx_phase_rad - ty_phase_rad
+    print("Phase difference between x and y components of transmitted field (in degrees):")
+    for i in range(len(lam0)):
+        wavelength = lam0[i] * 1e3
+        diff_deg = tx_ty_phase_diff[i].item() * rad_to_deg
+        while diff_deg > 180:
+            diff_deg -= 360
+        while diff_deg < -180:
+            diff_deg += 360
+        print(f"  Wavelength {wavelength:.1f} nm: {diff_deg:.2f}°")
+
+    # Example 10: Phase of off-axis diffraction orders (if available)
+    print("\nExample 10: Phase of off-axis diffraction orders")
+    try:
+        idx_1_0 = _get_diffraction_order_indices(tx_field, 1, 0)
+        tx_1_0 = tx_field[:, idx_1_0[0], idx_1_0[1]]
+        ty_1_0 = data["field_fourier_coefficients"]["transmission"]["E"]["y"][:, idx_1_0[0], idx_1_0[1]]
+        tx_1_0_phase = torch.angle(tx_1_0) * rad_to_deg
+        ty_1_0_phase = torch.angle(ty_1_0) * rad_to_deg
+        print("Phase of (1,0) order transmission field (first wavelength):")
+        print(f"  x-component: {tx_1_0_phase[0].item():.2f}°")
+        print(f"  y-component: {ty_1_0_phase[0].item():.2f}°")
+    except ValueError as e:
+        print(f"Could not analyze (1,0) order: {e}")
+
+
+if __name__ == "__main__":
+    main()
+
+```
+
+### torchrdit/examples/interface/example_gmrf_variable_optimize.py
+
+# Example - Optimization of a guided-mode resonance filter (GMRF) (interface simulate/optimize)
+
+This reproduces `torchrdit/examples/example_gmrf_variable_optimize.py`, but runs:
+- forward simulation via `torchrdit.simulate(spec)`
+- inverse optimization via `torchrdit.optimize(spec, objective=..., options=...)`
+
+Numerical constants and plotting parameters match the original script.
+
+```python
+"""
+# Example - Optimization of a guided-mode resonance filter (GMRF) (interface simulate/optimize)
+
+This reproduces `torchrdit/examples/example_gmrf_variable_optimize.py`, but runs:
+- forward simulation via `torchrdit.simulate(spec)`
+- inverse optimization via `torchrdit.optimize(spec, objective=..., options=...)`
+
+Numerical constants and plotting parameters match the original script.
+"""
+
+import numpy as np
+import matplotlib.pyplot as plt
+import torch
+import time
+import os
+
+import torchrdit as tr
+
+
+# Global constants
+UM = 1
+NM = 1e-3 * UM
+DEGREES = np.pi / 180
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def _gmrf_spec(*, radius, lams, rdit_orders: int, harmonicss: int, is_showinfo: bool):
+    degrees = DEGREES
+
+    theta = 0 * degrees
+    phi = 0 * degrees
+    pte = 1
+    ptm = 0
+
+    n_SiO = 1.4496
+    n_SiN = 1.9360
+    n_fs = 1.5100
+
+    a = 1150 * NM
+    b = a * np.sqrt(3)
+
+    h1 = torch.tensor(230 * NM, dtype=torch.float32, device=device)
+    h2 = torch.tensor([345 * NM], dtype=torch.float32, device=device)
+
+    t1 = torch.tensor([[a / 2, -a * np.sqrt(3) / 2]], dtype=torch.float32, device=device)
+    t2 = torch.tensor([[a / 2, a * np.sqrt(3) / 2]], dtype=torch.float32, device=device)
+
+    solid = torch.ones(512, 512, dtype=torch.float32, device="cpu")
+    maxG = int(harmonicss * harmonicss)
+
+    return {
+        "solver": {
+            "algorithm": "RDIT",
+            "precision": "DOUBLE",
+            "wavelengths": lams,
+            "length_unit": "um",
+            "grids": [512, 512],
+            "harmonics": "auto",
+            "maxG": maxG,
+            "rdit_order": rdit_orders,
+            "lattice_vectors": {"t1": [float(t1[0, 0].item()), float(t1[0, 1].item())], "t2": [float(t2[0, 0].item()), float(t2[0, 1].item())]},
+            "device": str(device),
+            "trn_material": "FusedSilica",
+        },
+        "materials": {
+            "air": {"permittivity": 1.0},
+            "SiO": {"permittivity": n_SiO**2},
+            "SiN": {"permittivity": n_SiN**2},
+            "FusedSilica": {"permittivity": n_fs**2},
+        },
+        "vars": {
+            "$a": a,
+            "$b": b,
+            "$r": radius,
+            "$solid": solid,
+            "$a2": "$a/2",
+            "$ma2": "-$a/2",
+            "$b2": "$b/2",
+            "$mb2": "-$b/2",
+        },
+        "layers": [
+            {
+                "material": "SiO",
+                "thickness": h1,
+                "is_homogeneous": False,
+                "is_optimize": True,
+                "pattern": {
+                    "bg_material": "air",
+                    "method": "FFT",
+                    "shapes": [
+                        {"name": "solid", "type": "mask", "value": "$solid"},
+                        {"name": "c1", "type": "circle", "center": [0, "$b2"], "radius": "$r"},
+                        {"name": "c2", "type": "circle", "center": [0, "$mb2"], "radius": "$r"},
+                        {"name": "c3", "type": "circle", "center": ["$a2", 0], "radius": "$r"},
+                        {"name": "c4", "type": "circle", "center": ["$ma2", 0], "radius": "$r"},
+                        {"name": "holes12", "type": "op", "expr": "union(c1, c2)"},
+                        {"name": "holes123", "type": "op", "expr": "union(holes12, c3)"},
+                        {"name": "holes", "type": "op", "expr": "union(holes123, c4)"},
+                        {"name": "mask", "type": "op", "expr": "subtract(solid, holes)"},
+                    ],
+                    "layer_shape": "mask",
+                },
+            },
+            {
+                "material": "SiN",
+                "thickness": h2,
+                "is_homogeneous": True,
+                "is_optimize": False,
+            },
+        ],
+        "sources": {"theta": theta, "phi": phi, "pte": pte, "ptm": ptm},
+        "output": {"type": "torch"},
+    }
+
+
+def GMRF_simulator(radius, lams, rdit_orders=10, harmonicss=9, is_showinfo=False):
+    """Interface-based forward simulation (returns structured result dict)."""
+    spec = _gmrf_spec(radius=radius, lams=lams, rdit_orders=rdit_orders, harmonicss=harmonicss, is_showinfo=is_showinfo)
+    return tr.simulate(spec)
+
+
+def plot_spectrum(lamswp0, data_rdit):
+    """
+    Plot the transmission and reflection spectra.
+
+    Args:
+        lamswp0: Wavelength array
+        data_rdit: Simulation results (structured dict from interface)
+
+    Returns:
+        tuple: Figure and axes objects
+    """
+    fig_size = (4, 3)
+    markeverypoints = 4
+    nlam = len(lamswp0)
+    nref_gmrf_rdit = np.zeros(nlam)
+    ntrn_gmrf_rdit = np.zeros(nlam)
+    ncon_gmrf_rdit = np.zeros(nlam)
+
+    for ilam, elem in enumerate(lamswp0):
+        nref_gmrf_rdit[ilam] = data_rdit["efficiency"]["reflection"][ilam].detach().clone().cpu().numpy()
+        ntrn_gmrf_rdit[ilam] = data_rdit["efficiency"]["transmission"][ilam].detach().clone().cpu().numpy()
+        ncon_gmrf_rdit[ilam] = nref_gmrf_rdit[ilam] + ntrn_gmrf_rdit[ilam]
+
+    plt.rcParams["font.sans-serif"] = ["Times New Roman"]
+    plt.rcParams.update({"font.size": 10})
+    fig_gmrf, ax_gmrf = plt.subplots(figsize=fig_size)
+    ax_gmrf.set_xlim(lamswp0[0], lamswp0[-1])
+
+    ax_gmrf.plot(
+        lamswp0,
+        nref_gmrf_rdit,
+        color="blue",
+        marker="+",
+        linestyle="-",
+        linewidth=1,
+        markersize=4,
+        markevery=markeverypoints,
+        label="Ref-RDIT",
+    )
+    ax_gmrf.plot(
+        lamswp0,
+        ntrn_gmrf_rdit,
+        color="m",
+        marker="x",
+        linestyle="-",
+        linewidth=1,
+        markersize=4,
+        markevery=markeverypoints,
+        label="Trn-RDIT",
+    )
+
+    ax_gmrf.legend()
+    ax_gmrf.set_xlabel("Wavelength (um)")
+    ax_gmrf.set_ylabel("Transmission/Reflection Efficiency")
+    ax_gmrf.set_ylim([0, 1.0])
+    ax_gmrf.grid("on")
+
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    output_filename = os.path.join(script_dir, f"{os.path.splitext(os.path.basename(__file__))[0]}_spectrum.png")
+    plt.savefig(output_filename, dpi=300)
+
+    return fig_gmrf, ax_gmrf
+
+
+def plot_spectrum_compare_opt(lamswp0, data_org, data_opt):
+    """
+    Plot and compare the transmission and reflection spectra before and after optimization.
+
+    Args:
+        lamswp0: Wavelength array
+        data_org: Original simulation results (structured dict)
+        data_opt: Optimized simulation results (structured dict)
+
+    Returns:
+        tuple: Figure and axes objects
+    """
+    fig_size = (6, 4)
+    markeverypoints = 4
+    nlam = len(lamswp0)
+    nref_gmrf_org = np.zeros(nlam)
+    ntrn_gmrf_org = np.zeros(nlam)
+    ncon_gmrf_org = np.zeros(nlam)
+
+    nref_gmrf_opt = np.zeros(nlam)
+    ntrn_gmrf_opt = np.zeros(nlam)
+    ncon_gmrf_opt = np.zeros(nlam)
+
+    for ilam, elem in enumerate(lamswp0):
+        nref_gmrf_org[ilam] = data_org["efficiency"]["reflection"][ilam].detach().clone().cpu().numpy()
+        ntrn_gmrf_org[ilam] = data_org["efficiency"]["transmission"][ilam].detach().clone().cpu().numpy()
+        ncon_gmrf_org[ilam] = nref_gmrf_org[ilam] + ntrn_gmrf_org[ilam]
+
+        nref_gmrf_opt[ilam] = data_opt["efficiency"]["reflection"][ilam].detach().clone().cpu().numpy()
+        ntrn_gmrf_opt[ilam] = data_opt["efficiency"]["transmission"][ilam].detach().clone().cpu().numpy()
+        ncon_gmrf_opt[ilam] = nref_gmrf_opt[ilam] + ntrn_gmrf_opt[ilam]
+
+    plt.rcParams["font.sans-serif"] = ["Times New Roman"]
+    plt.rcParams.update({"font.size": 10})
+
+    fig_gmrf, ax_gmrf = plt.subplots(figsize=fig_size)
+    ax_gmrf.set_xlim(lamswp0[0], lamswp0[-1])
+
+    ax_gmrf.plot(
+        lamswp0,
+        nref_gmrf_org,
+        color="red",
+        marker="",
+        linestyle="-.",
+        linewidth=1,
+        markersize=4,
+        markevery=markeverypoints,
+        label="R-Init",
+    )
+    ax_gmrf.plot(
+        lamswp0,
+        ntrn_gmrf_org,
+        color="green",
+        marker="",
+        linestyle="-",
+        linewidth=1,
+        markersize=8,
+        markevery=markeverypoints,
+        label="T-Init",
+    )
+
+    ax_gmrf.plot(
+        lamswp0,
+        nref_gmrf_opt,
+        color="blue",
+        marker="x",
+        linestyle="-",
+        linewidth=1,
+        markersize=4,
+        markevery=markeverypoints,
+        label="R-Opt",
+    )
+    ax_gmrf.plot(
+        lamswp0,
+        ntrn_gmrf_opt,
+        color="m",
+        marker="",
+        linestyle="--",
+        linewidth=1,
+        markersize=4,
+        markevery=markeverypoints,
+        label="T-Opt",
+    )
+
+    ax_gmrf.legend(loc="center left", bbox_to_anchor=(0.6, 0.5), frameon=False)
+    ax_gmrf.set_xlabel("Wavelength [um]")
+    ax_gmrf.set_ylabel("T/R")
+    ax_gmrf.set_ylim([0, 1.0])
+
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    output_filename = os.path.join(script_dir, f"{os.path.splitext(os.path.basename(__file__))[0]}_comparison.png")
+    plt.savefig(output_filename, dpi=300)
+
+    return fig_gmrf, ax_gmrf
+
+
+def optimize_radius(lam_opt, initial_radius, num_epochs=10):
+    """Optimize the radius via the interface optimizer."""
+    r_opt = torch.tensor(initial_radius, device=device)
+    r_opt.requires_grad = True
+
+    spec = _gmrf_spec(radius=r_opt, lams=lam_opt, rdit_orders=10, harmonicss=9, is_showinfo=False)
+    objective = "Results['s0']['efficiency']['transmission'][0] * 1e2"
+
+    t1 = time.perf_counter()
+    opt_out = tr.optimize(spec, objective=objective, options={"steps": num_epochs, "optimizer": {"name": "adam", "lr": 5e-3}})
+    t2 = time.perf_counter()
+    print(f"Optimization time = {(t2 - t1) * 1000:.2f} ms")
+
+    return opt_out["vars"]["$r"]
+
+
+def main():
+    """Main function to demonstrate GMRF optimization."""
+    print("Example 4: Optimization of a Guided-Mode Resonance Filter (GMRF)")
+    print("=" * 70)
+
+    print("\nPart 1: Basic GMRF simulation with gradient calculation")
+    print("-" * 70)
+
+    r0_rdit = torch.tensor(400 * NM, device=device)
+    r0_rdit.requires_grad = True
+
+    lam00 = np.array([1540 * NM])
+    data_rdit = GMRF_simulator(r0_rdit, lam00, rdit_orders=10, harmonicss=15, is_showinfo=False)
+
+    print(f"The T efficiency (R-DIT) is {data_rdit['efficiency']['transmission'][0].to('cpu') * 100:.2f}%")
+    print(f"The R efficiency (R-DIT) is {data_rdit['efficiency']['reflection'][0].to('cpu') * 100:.2f}%")
+
+    print("Gradient check skipped (interface simulate runs under torch.no_grad()).")
+
+    print("\nPart 2: Spectrum calculation")
+    print("-" * 70)
+
+    r1_rdit = torch.tensor(400 * NM)
+    r1_rdit.requires_grad = False
+
+    nlam = 200
+    lam1 = 1530 * NM
+    lam2 = 1550 * NM
+    lamswp_gmrf = np.linspace(lam1, lam2, nlam, endpoint=True)
+
+    data_gmrfswp_rdit = GMRF_simulator(r1_rdit, lamswp_gmrf, rdit_orders=10, harmonicss=11)
+
+    fig, ax = plot_spectrum(lamswp0=lamswp_gmrf, data_rdit=data_gmrfswp_rdit)
+    plt.close(fig)
+    print("Initial spectrum calculated and saved")
+
+    print("\nPart 3: Optimization")
+    print("-" * 70)
+
+    lam_opt = np.array([1537 * NM])
+    initial_radius = 400 * NM
+    r_optimized = optimize_radius(lam_opt, initial_radius, num_epochs=10)
+
+    print(f"The optimal radius is {r_optimized.item() * 1e3:.2f} nm")
+
+    print("\nPart 4: Compare before and after optimization")
+    print("-" * 70)
+
+    data_optimized_rdit = GMRF_simulator(r_optimized.detach(), lamswp_gmrf, rdit_orders=10, harmonicss=9, is_showinfo=True)
+
+    fig, ax = plot_spectrum_compare_opt(lamswp0=lamswp_gmrf, data_org=data_gmrfswp_rdit, data_opt=data_optimized_rdit)
+
+    orig_idx = np.argmin(data_gmrfswp_rdit["efficiency"]["transmission"].detach().to("cpu").numpy())
+    opt_idx = np.argmin(data_optimized_rdit["efficiency"]["transmission"].detach().to("cpu").numpy())
+
+    print(f"Original resonance wavelength: {lamswp_gmrf[orig_idx]:.4f} um")
+    print(f"Optimized resonance wavelength: {lamswp_gmrf[opt_idx]:.4f} um")
+    print(f"Target wavelength: {lam_opt[0]:.4f} um")
+
+    print("\nExample completed successfully!")
+    print("Plots saved in the current directory.")
+
+
+if __name__ == "__main__":
+    main()
+
+```
+
+### torchrdit/examples/interface/example_source_batching.py
+
+Example: Source Batching for Efficient Multi-Angle and Multi-Polarization Simulations (interface simulate)
+
+This reproduces `torchrdit/examples/example_source_batching.py`, but uses the
+regulated interface API for forward simulations:
+
+```python
+import torchrdit as tr
+results = tr.simulate(spec)
+```
+
+Plotting parameters and numerical constants match the original script.
+
+```python
+"""
+Example: Source Batching for Efficient Multi-Angle and Multi-Polarization Simulations (interface simulate)
+
+This reproduces `torchrdit/examples/example_source_batching.py`, but uses the
+regulated interface API for forward simulations:
+
+```python
+import torchrdit as tr
+results = tr.simulate(spec)
+```
+
+Plotting parameters and numerical constants match the original script.
+"""
+
+import numpy as np
+import torch
+import matplotlib.pyplot as plt
+import time
+
+import torchrdit as tr
+from torchrdit.shapes import ShapeGenerator
+
+
+def _shape_generator_cartesian(grids, device="cpu"):
+    vec_p = torch.linspace(-0.5, 0.5, grids[0], device=device)
+    vec_q = torch.linspace(-0.5, 0.5, grids[1], device=device)
+    mesh_q, mesh_p = torch.meshgrid(vec_q, vec_p, indexing="xy")
+    return ShapeGenerator(mesh_p, mesh_q, tuple(grids))
+
+
+def example_angle_sweep():
+    """Demonstrate angle sweep with batched sources."""
+    print("\n=== Example 1: Angle Sweep ===")
+
+    # Create a simple grating structure (same parameters as original)
+    grids = [512, 512]
+    harmonics = [5, 5]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+    device = "cpu"
+
+    mask = torch.zeros(512, 512)
+    for i in range(0, 512, 128):
+        mask[:, i : i + 64] = 1.0
+
+    # Create multiple sources for angle sweep
+    deg = np.pi / 180
+    angles = np.linspace(0, 60, 13) * deg  # 0° to 60° in 5° steps
+
+    sources = []
+    for i, theta in enumerate(angles):
+        sources.append({"name": f"s{i}", "theta": float(theta), "phi": 0, "pte": 1.0, "ptm": 0.0})
+
+    spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG, "device": device},
+        "materials": {
+            "Si": {"permittivity": 12.25},  # n=3.5
+            "SiO2": {"permittivity": 2.25},  # n=1.5
+            "air": {"permittivity": 1.0},
+        },
+        "vars": {"$mask": mask},
+        "layers": [
+            {"material": "air", "thickness": 0.5, "is_homogeneous": True},
+            {
+                "material": "Si",
+                "thickness": 0.5,
+                "is_homogeneous": False,
+                "pattern": {
+                    "bg_material": "SiO2",
+                    "shapes": [{"name": "m", "type": "mask", "value": "$mask"}],
+                    "layer_shape": "m",
+                },
+            },
+            {"material": "SiO2", "thickness": 1.0, "is_homogeneous": True},
+        ],
+        "sources": sources,
+        "output": {"type": "torch"},
+    }
+
+    print(f"\nComparing performance for {len(sources)} sources:")
+
+    # Sequential processing
+    start_time = time.time()
+    sequential_results = []
+    for src in sources:
+        one = dict(spec)
+        one["sources"] = {k: v for k, v in src.items() if k != "name"}
+        result = tr.simulate(one)
+        sequential_results.append(result)
+    sequential_time = time.time() - start_time
+    print(f"Sequential processing: {sequential_time:.3f} seconds")
+
+    # Batched processing
+    start_time = time.time()
+    batched_results = tr.simulate(spec)
+    batched_time = time.time() - start_time
+    print(f"Batched processing: {batched_time:.3f} seconds")
+    print(f"Speedup: {sequential_time/batched_time:.2f}x")
+
+    angles_deg = angles * 180 / np.pi
+    transmission_te = np.array([batched_results[f"s{i}"]["efficiency"]["transmission"][0].detach().numpy() for i in range(len(sources))])
+    reflection_te = np.array([batched_results[f"s{i}"]["efficiency"]["reflection"][0].detach().numpy() for i in range(len(sources))])
+
+    plt.figure(figsize=(10, 6))
+    plt.subplot(1, 2, 1)
+    plt.plot(angles_deg, transmission_te, "b-", linewidth=2, label="Transmission")
+    plt.plot(angles_deg, reflection_te, "r-", linewidth=2, label="Reflection")
+    plt.plot(angles_deg, transmission_te + reflection_te, "k--", linewidth=1, label="Total", alpha=0.5)
+    plt.xlabel("Incident Angle (degrees)")
+    plt.ylabel("Efficiency")
+    plt.title("TE Polarization Response")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.xlim(0, 60)
+    plt.ylim(0, 1.05)
+
+    best_trans_idx = int(np.argmax(transmission_te))
+    worst_trans_idx = int(np.argmin(reflection_te))
+
+    plt.plot(
+        angles_deg[best_trans_idx],
+        transmission_te[best_trans_idx],
+        "go",
+        markersize=8,
+        label=f"Max T @ {angles_deg[best_trans_idx]:.1f}°",
+    )
+    plt.plot(
+        angles_deg[worst_trans_idx],
+        reflection_te[worst_trans_idx],
+        "rs",
+        markersize=8,
+        label=f"Min R @ {angles_deg[worst_trans_idx]:.1f}°",
+    )
+
+    plt.subplot(1, 2, 2)
+    zero_order_trans = np.array(
+        [batched_results[f"s{i}"]["diffraction_efficiency"]["transmission"][0, 2, 2].detach().numpy() for i in range(len(sources))]
+    )
+
+    plt.plot(angles_deg, zero_order_trans, "b-", linewidth=2, label="Zero Order")
+    plt.plot(angles_deg, transmission_te, "k--", linewidth=1, label="Total", alpha=0.5)
+    plt.xlabel("Incident Angle (degrees)")
+    plt.ylabel("Transmission Efficiency")
+    plt.title("Diffraction Order Analysis")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.xlim(0, 60)
+    plt.ylim(0, 1.05)
+
+    plt.tight_layout()
+    plt.savefig("example_angle_sweep.png", dpi=150)
+    plt.show()
+
+    return batched_results
+
+
+def example_polarization_sweep():
+    """Demonstrate polarization state analysis with batched sources."""
+    print("\n=== Example 2: Polarization State Analysis ===")
+
+    grids = [256, 256]
+    harmonics = [5, 5]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+    device = "cpu"
+
+    shape_gen = _shape_generator_cartesian(grids, device=device)
+    mask = shape_gen.generate_rectangle_mask(center=(0, 0), x_size=0.3, y_size=0.5, angle=0)
+
+    theta = 30 * np.pi / 180  # 30° incidence
+    polarizations = [
+        {"name": "TE", "pte": 1.0, "ptm": 0.0},
+        {"name": "TM", "pte": 0.0, "ptm": 1.0},
+        {"name": "45° Linear", "pte": 0.7071, "ptm": 0.7071},
+        {"name": "-45° Linear", "pte": 0.7071, "ptm": -0.7071},
+        {"name": "RCP-like", "pte": 0.7071, "ptm": 0.5},
+        {"name": "LCP-like", "pte": 0.7071, "ptm": -0.5},
+    ]
+
+    sources = []
+    for i, pol in enumerate(polarizations):
+        sources.append({"name": f"s{i}", "theta": float(theta), "phi": 0, "pte": pol["pte"], "ptm": pol["ptm"]})
+
+    spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG, "device": device},
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$mask": mask},
+        "layers": [
+            {"material": "air", "thickness": 0.5, "is_homogeneous": True},
+            {"material": "Si", "thickness": 0.5, "is_homogeneous": False, "pattern": {"shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"}},
+            {"material": "air", "thickness": 0.5, "is_homogeneous": True},
+        ],
+        "sources": sources,
+        "output": {"type": "torch"},
+    }
+
+    results = tr.simulate(spec)
+    transmission = np.array([results[f"s{i}"]["efficiency"]["transmission"][0].detach().cpu().numpy() for i in range(len(polarizations))])
+    reflection = np.array([results[f"s{i}"]["efficiency"]["reflection"][0].detach().cpu().numpy() for i in range(len(polarizations))])
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+
+    x = np.arange(len(polarizations))
+    width = 0.35
+
+    ax1.bar(x - width / 2, transmission, width, label="Transmission", color="blue", alpha=0.7)
+    ax1.bar(x + width / 2, reflection, width, label="Reflection", color="red", alpha=0.7)
+
+    ax1.set_xlabel("Polarization State")
+    ax1.set_ylabel("Efficiency")
+    ax1.set_title("Polarization-Dependent Response")
+    ax1.set_xticks(x)
+    ax1.set_xticklabels([p["name"] for p in polarizations], rotation=45, ha="right")
+    ax1.legend()
+    ax1.grid(True, alpha=0.3, axis="y")
+    ax1.set_ylim(0, 1.05)
+
+    ax2.set_aspect("equal")
+
+    for i, (pol, trans) in enumerate(zip(polarizations, transmission)):
+        Ex = pol["pte"]
+        Ey = pol["ptm"]
+
+        S0 = abs(Ex) ** 2 + abs(Ey) ** 2
+        S1 = abs(Ex) ** 2 - abs(Ey) ** 2
+        S2 = 2 * Ex * Ey
+
+        if S0 > 0:
+            s1 = S1 / S0
+            s2 = S2 / S0
+
+            color = plt.cm.viridis(trans)
+            ax2.scatter(s1, s2, s=200, c=[color], alpha=0.8, edgecolors="black", linewidth=1)
+            ax2.annotate(pol["name"], (s1, s2), xytext=(5, 5), textcoords="offset points", fontsize=9)
+
+    circle = plt.Circle((0, 0), 1, fill=False, color="gray", linestyle="--")
+    ax2.add_artist(circle)
+
+    ax2.axhline(y=0, color="gray", linestyle="-", alpha=0.3)
+    ax2.axvline(x=0, color="gray", linestyle="-", alpha=0.3)
+
+    ax2.set_xlim(-1.5, 1.5)
+    ax2.set_ylim(-1.5, 1.5)
+    ax2.set_xlabel("S₁/S₀")
+    ax2.set_ylabel("S₂/S₀")
+    ax2.set_title("Polarization States on Poincaré Sphere (Equatorial View)")
+    ax2.grid(True, alpha=0.3)
+
+    sm = plt.cm.ScalarMappable(cmap="viridis", norm=plt.Normalize(vmin=0, vmax=1))
+    sm.set_array([])
+    cbar = plt.colorbar(sm, ax=ax2)
+    cbar.set_label("Transmission")
+
+    plt.tight_layout()
+    plt.savefig("example_polarization_sweep.png", dpi=150)
+    plt.show()
+
+    return results
+
+
+def example_optimization_with_batched_sources():
+    """Demonstrate optimization with multiple incident conditions."""
+    print("\n=== Example 3: Multi-Angle Optimization ===")
+
+    grids = [256, 256]
+    harmonics = [5, 5]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+    device = "cpu"
+
+    shape_gen = _shape_generator_cartesian(grids, device=device)
+
+    solver_spec = {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG, "device": device}
+    layers = [
+        {"material": "air", "thickness": 0.5, "is_homogeneous": True},
+        {"material": "Si", "thickness": 0.3, "is_homogeneous": False, "pattern": {"shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"}},
+        {"material": "air", "thickness": 0.5, "is_homogeneous": True},
+    ]
+
+    radius_init = 0.2
+    mask = shape_gen.generate_circle_mask(center=(0, 0), radius=radius_init)
+    mask = mask.to(torch.float32)
+    mask.requires_grad = True
+
+    deg = np.pi / 180
+    target_angles = [0 * deg, 15 * deg, 30 * deg]
+    sources = [{"name": f"s{i}", "theta": float(th), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, th in enumerate(target_angles)]
+
+    print("\nOptimizing for uniform response across multiple angles...")
+    n_iterations = 50
+
+    base_spec = {
+        "solver": solver_spec,
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "layers": layers,
+        "sources": sources,
+        "vars": {"$mask": mask},
+        "output": {"type": "torch"},
+    }
+
+    term_list = [f"Results['s{i}']['efficiency']['transmission'][0]" for i in range(len(sources))]
+    mean_term = f"mean([{', '.join(term_list)}])"
+    mean_sq_term = f"mean([{', '.join([f'({t})**2' for t in term_list])}])"
+    objective = f"-{mean_term} + 0.5*({mean_sq_term} - ({mean_term})**2)"
+
+    opt_out = tr.optimize(
+        base_spec,
+        objective=objective,
+        options={
+            "steps": n_iterations,
+            "optimizer": {"name": "adam", "lr": 0.02},
+            "return_best": True,
+        },
+    )
+
+    loss_history = opt_out["loss_history"]
+    best = opt_out.get("best")
+    best_results = best["results"] if best else opt_out.get("last_results", {})
+    best_vars = best["vars"] if best else opt_out["vars"]
+    mask_opt = best_vars["$mask"].detach().clamp(0, 1)
+
+    target_trans = np.array(
+        [best_results[f"s{i}"]["efficiency"]["transmission"][0].detach().cpu().numpy() for i in range(len(sources))]
+    )
+
+    print("\nFinal performance verification:")
+    test_angles = np.linspace(0, 45, 10) * deg
+    test_sources = [{"name": f"t{i}", "theta": float(th), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, th in enumerate(test_angles)]
+
+    test_spec = dict(base_spec)
+    test_spec["sources"] = test_sources
+    test_spec["vars"] = {"$mask": mask_opt}
+
+    final_results = tr.simulate(test_spec)
+    final_trans = np.array([final_results[f"t{i}"]["efficiency"]["transmission"][0].detach().numpy() for i in range(len(test_sources))])
+
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+
+    ax = axes[0, 0]
+    ax.plot(loss_history, "b-", linewidth=2)
+    ax.set_xlabel("Iteration")
+    ax.set_ylabel("Loss")
+    ax.set_title("Optimization Loss")
+    ax.grid(True, alpha=0.3)
+
+    ax = axes[0, 1]
+    target_angles_deg = np.array(target_angles) * 180 / np.pi
+    ax.plot(target_angles_deg, target_trans, "o-", linewidth=2)
+    ax.set_xlabel("Angle (degrees)")
+    ax.set_ylabel("Transmission")
+    ax.set_title("Optimized Target Angles")
+    ax.grid(True, alpha=0.3)
+    ax.set_ylim(0, 1)
+
+    ax = axes[1, 0]
+    initial_mask = shape_gen.generate_circle_mask(center=(0, 0), radius=radius_init)
+    im = ax.imshow(initial_mask.numpy(), cmap="binary")
+    ax.set_title("Initial Pattern")
+    ax.axis("off")
+    plt.colorbar(im, ax=ax, fraction=0.046)
+
+    ax = axes[1, 1]
+    im = ax.imshow(mask_opt.detach().cpu().numpy(), cmap="binary")
+    ax.set_title("Optimized Pattern")
+    ax.axis("off")
+    plt.colorbar(im, ax=ax, fraction=0.046)
+
+    plt.tight_layout()
+    plt.savefig("example_optimization_batched.png", dpi=150)
+    plt.show()
+
+    print(f"Average transmission: {final_trans.mean():.4f}")
+    print(f"Standard deviation: {final_trans.std():.4f}")
+    print(f"Min/Max transmission: {final_trans.min():.4f} / {final_trans.max():.4f}")
+
+    return mask_opt, final_results
+
+
+def example_wavelength_and_angle_sweep():
+    """Demonstrate combined wavelength and angle parameter sweep."""
+    print("\n=== Example 4: Combined Wavelength and Angle Sweep ===")
+
+    wavelengths = np.linspace(1.5, 1.6, 5)
+    grids = [256, 256]
+    harmonics = [5, 5]
+    maxG = harmonics[0] * harmonics[1]
+    device = "cpu"
+
+    deg = np.pi / 180
+    angles = np.linspace(0, 60, 7) * deg
+    sources = [{"name": f"s{i}", "theta": float(th), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, th in enumerate(angles)]
+
+    spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG, "device": device},
+        "materials": {"Si": {"permittivity": 12.25}, "SiO2": {"permittivity": 2.25}},
+        "layers": [
+            {"material": "SiO2", "thickness": 0.5, "is_homogeneous": True},
+            {"material": "Si", "thickness": 0.1, "is_homogeneous": True},
+            {"material": "SiO2", "thickness": 0.2, "is_homogeneous": True},
+            {"material": "Si", "thickness": 0.1, "is_homogeneous": True},
+            {"material": "SiO2", "thickness": 0.5, "is_homogeneous": True},
+        ],
+        "sources": sources,
+        "output": {"type": "torch"},
+    }
+
+    results = tr.simulate(spec)
+
+    transmission = np.stack([results[f"s{i}"]["efficiency"]["transmission"].detach().numpy() for i in range(len(sources))], axis=0)
+    reflection = np.stack([results[f"s{i}"]["efficiency"]["reflection"].detach().numpy() for i in range(len(sources))], axis=0)
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+
+    im1 = ax1.imshow(transmission, aspect="auto", origin="lower", extent=[wavelengths[0], wavelengths[-1], 0, 60], cmap="viridis", vmin=0, vmax=1)
+    ax1.set_xlabel("Wavelength (μm)")
+    ax1.set_ylabel("Incident Angle (degrees)")
+    ax1.set_title("Transmission Map")
+    plt.colorbar(im1, ax=ax1)
+
+    im2 = ax2.imshow(reflection, aspect="auto", origin="lower", extent=[wavelengths[0], wavelengths[-1], 0, 60], cmap="plasma", vmin=0, vmax=1)
+    ax2.set_xlabel("Wavelength (μm)")
+    ax2.set_ylabel("Incident Angle (degrees)")
+    ax2.set_title("Reflection Map")
+    plt.colorbar(im2, ax=ax2)
+
+    plt.tight_layout()
+    plt.savefig("example_wavelength_angle_sweep.png", dpi=150)
+    plt.show()
+
+    best_idx = int(np.argmax(transmission.mean(axis=1)))
+    best_angle = angles[best_idx] * 180 / np.pi
+
+    best_wl_idx = int(np.argmax(transmission[best_idx, :]))
+    best_wl = wavelengths[best_wl_idx]
+
+    print("\nOptimal operating point:")
+    print(f"  Angle: {best_angle:.1f}°")
+    print(f"  Wavelength: {best_wl:.3f} μm")
+    print(f"  Transmission: {transmission[best_idx, best_wl_idx]:.4f}")
+
+    return results
+
+
+def main():
+    """Run all examples."""
+    print("TorchRDIT Source Batching Examples")
+    print("==================================")
+
+    example_angle_sweep()
+    example_polarization_sweep()
+    example_optimization_with_batched_sources()
+    example_wavelength_and_angle_sweep()
+
+    print("\nAll examples completed!")
+    print("Generated plots: ")
+    print("  - example_angle_sweep.png")
+    print("  - example_polarization_sweep.png")
+    print("  - example_optimization_batched.png")
+    print("  - example_wavelength_angle_sweep.png")
+
+
+if __name__ == "__main__":
+    main()
+
+```
+
+### torchrdit/examples/interface/source_batching_advanced.py
+
+Source Batching Advanced Examples (interface optimize/simulate)
+
+This reproduces `torchrdit/examples/source_batching_advanced.py`, but uses the
+regulated interface APIs (`tr.simulate`, `tr.optimize`) and auto harmonics
+selection (`harmonics="auto"` + `maxG`).
+
+```python
+"""
+Source Batching Advanced Examples (interface optimize/simulate)
+
+This reproduces `torchrdit/examples/source_batching_advanced.py`, but uses the
+regulated interface APIs (`tr.simulate`, `tr.optimize`) and auto harmonics
+selection (`harmonics="auto"` + `maxG`).
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+import numpy as np
+import torch
+import matplotlib.pyplot as plt
+
+import torchrdit as tr
+from torchrdit.shapes import ShapeGenerator
+
+
+def _shape_generator_cartesian(grids, device="cpu"):
+    vec_p = torch.linspace(-0.5, 0.5, grids[0], device=device)
+    vec_q = torch.linspace(-0.5, 0.5, grids[1], device=device)
+    mesh_q, mesh_p = torch.meshgrid(vec_q, vec_p, indexing="xy")
+    return ShapeGenerator(mesh_p, mesh_q, tuple(grids))
+
+
+def example_multi_angle_optimization():
+    """Optimize a structure for uniform response across multiple angles."""
+    print("\n=== Example 1: Multi-Angle Optimization ===")
+
+    grids = [256, 256]
+    harmonics = [7, 7]
+    maxG = harmonics[0] * harmonics[1]
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    wavelengths = np.array([1.55])
+
+    radius = torch.tensor(0.25, requires_grad=True, device=device)
+
+    deg = np.pi / 180
+    target_angles = [0 * deg, 15 * deg, 30 * deg]
+    sources = [{"name": f"s{i}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, angle in enumerate(target_angles)]
+
+    spec = {
+        "solver": {
+            "algorithm": "RDIT",
+            "wavelengths": wavelengths,
+            "grids": grids,
+            "harmonics": "auto",
+            "maxG": maxG,
+            "device": device,
+        },
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$r": radius},
+        "layers": [
+            {
+                "material": "Si",
+                "thickness": 0.6,
+                "is_homogeneous": False,
+                "pattern": {"bg_material": "air", "shapes": [{"name": "c", "type": "circle", "center": [0, 0], "radius": "$r"}], "layer_shape": "c"},
+            }
+        ],
+        "sources": sources,
+        "output": {"type": "torch"},
+    }
+
+    term_list = [f"Results['s{i}']['efficiency']['transmission'][0]" for i in range(len(sources))]
+    mean_term = f"mean([{', '.join(term_list)}])"
+    mean_sq_term = f"mean([{', '.join([f'({t})**2' for t in term_list])}])"
+    objective = f"-{mean_term} + 0.5*({mean_sq_term} - ({mean_term})**2)"
+
+    opt_out = tr.optimize(
+        spec,
+        objective=objective,
+        options={"steps": 50, "optimizer": {"name": "adam", "lr": 0.02}, "return_best": True},
+    )
+
+    best = opt_out.get("best")
+    best_results = best["results"] if best else opt_out.get("last_results", {})
+    best_vars = best["vars"] if best else opt_out["vars"]
+    radius_opt = best_vars["$r"].item()
+    loss_history = opt_out["loss_history"]
+
+    trans = np.array([best_results[f"s{i}"]["efficiency"]["transmission"][0].detach().cpu().numpy() for i in range(len(sources))])
+
+    print(f"Final radius: {radius_opt:.4f}")
+    print(f"Final average transmission: {trans.mean():.4f}")
+
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(10, 8), sharex=False)
+
+    ax1.plot(loss_history, "b-", linewidth=2)
+    ax1.set_ylabel("Loss")
+    ax1.set_title("Optimization Loss")
+    ax1.grid(True, alpha=0.3)
+
+    ax2.plot(np.array(target_angles) * 180 / np.pi, trans, "o-", linewidth=2)
+    ax2.set_xlabel("Angle (degrees)")
+    ax2.set_ylabel("Transmission")
+    ax2.set_title("Optimized Transmission at Target Angles")
+    ax2.grid(True, alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig(Path(__file__).parent / "multi_angle_optimization.png", dpi=150)
+    plt.close(fig)
+
+
+def example_robust_design():
+    """Design a structure robust to both angle and polarization variations."""
+    print("\n=== Example 2: Robust Design for Angle and Polarization ===")
+
+    grids = [256, 256]
+    harmonics = [7, 7]
+    maxG = harmonics[0] * harmonics[1]
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    wavelengths = np.array([1.55])
+
+    r1 = torch.tensor(0.15, requires_grad=True, device=device)
+    r2 = torch.tensor(0.15, requires_grad=True, device=device)
+    sep = torch.tensor(0.3, requires_grad=True, device=device)
+
+    deg = np.pi / 180
+    sources = []
+    for angle in np.array([0, 20, 40]) * deg:
+        sources.append({"name": f"a{len(sources)}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0})
+    for pte, ptm in [(1.0, 0.0), (0.0, 1.0), (0.707, 0.707)]:
+        sources.append({"name": f"a{len(sources)}", "theta": float(30 * deg), "phi": 0, "pte": pte, "ptm": ptm})
+
+    spec = {
+        "solver": {
+            "algorithm": "RDIT",
+            "wavelengths": wavelengths,
+            "grids": grids,
+            "harmonics": "auto",
+            "maxG": maxG,
+            "device": device,
+        },
+        "materials": {"Si": {"permittivity": 12.25}, "SiO2": {"permittivity": 2.25}},
+        "vars": {"$r1": r1, "$r2": r2, "$sep": sep, "$sep2": "$sep/2", "$msep2": "-$sep/2"},
+        "layers": [
+            {
+                "material": "Si",
+                "thickness": 0.5,
+                "is_homogeneous": False,
+                "pattern": {
+                    "bg_material": "SiO2",
+                    "shapes": [
+                        {"name": "c1", "type": "circle", "center": ["$msep2", 0], "radius": "$r1"},
+                        {"name": "c2", "type": "circle", "center": ["$sep2", 0], "radius": "$r2"},
+                        {"name": "mask", "type": "op", "expr": "union(c1, c2)"},
+                    ],
+                    "layer_shape": "mask",
+                },
+            }
+        ],
+        "sources": sources,
+        "output": {"type": "torch"},
+    }
+
+    term_list = [f"Results['{src['name']}']['efficiency']['transmission'][0]" for src in sources]
+    mean_term = f"mean([{', '.join(term_list)}])"
+    objective = f"-{mean_term} + 2.0*(max([{', '.join(term_list)}]) - min([{', '.join(term_list)}])) + 0.1*(r1**2 + r2**2)"
+
+    opt_out = tr.optimize(
+        spec,
+        objective=objective,
+        options={"steps": 40, "optimizer": {"name": "adam", "lr": 0.01}, "return_best": True},
+    )
+
+    best = opt_out.get("best")
+    best_results = best["results"] if best else opt_out.get("last_results", {})
+    best_vars = best["vars"] if best else opt_out["vars"]
+    loss_history = opt_out["loss_history"]
+
+    trans = np.array([best_results[src["name"]]["efficiency"]["transmission"][0].detach().cpu().numpy() for src in sources])
+    r1_val = float(best_vars["$r1"])
+    r2_val = float(best_vars["$r2"])
+    sep_val = float(best_vars["$sep"])
+
+    shape_gen = _shape_generator_cartesian(grids, device="cpu")
+    mask1 = shape_gen.generate_circle_mask(center=(-sep_val / 2, 0), radius=r1_val)
+    mask2 = shape_gen.generate_circle_mask(center=(sep_val / 2, 0), radius=r2_val)
+    final_mask = torch.maximum(mask1, mask2)
+
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+
+    ax = axes[0, 0]
+    ax.plot(loss_history, "b-", linewidth=2)
+    ax.set_xlabel("Iteration")
+    ax.set_ylabel("Loss")
+    ax.set_title("Optimization Loss")
+    ax.grid(True, alpha=0.3)
+
+    ax = axes[0, 1]
+    ax.bar(np.arange(len(trans)), trans, color="green", alpha=0.7)
+    ax.set_xlabel("Source Index")
+    ax.set_ylabel("Transmission")
+    ax.set_title("Final Transmission Distribution")
+    ax.grid(True, alpha=0.3, axis="y")
+
+    ax = axes[1, 0]
+    ax.bar(["r1", "r2", "sep"], [r1_val, r2_val, sep_val], color="purple", alpha=0.7)
+    ax.set_title("Optimized Parameters")
+    ax.grid(True, alpha=0.3, axis="y")
+
+    ax = axes[1, 1]
+    ax.imshow(final_mask.detach().cpu().numpy(), cmap="hot", origin="lower")
+    ax.set_title("Final Optimized Structure")
+    ax.axis("off")
+
+    plt.tight_layout()
+    plt.savefig(Path(__file__).parent / "robust_design_optimization.png", dpi=150)
+    plt.close(fig)
+
+    print("\nFinal design:")
+    print(f"  Mean transmission: {trans.mean():.4f}")
+    print(f"  Std transmission: {trans.std():.4f}")
+    print(f"  Parameters: r1={r1_val:.3f}, r2={r2_val:.3f}, sep={sep_val:.3f}")
+
+
+def example_large_sweep_chunking():
+    """Demonstrate memory-efficient processing of large parameter sweeps."""
+    print("\n=== Example 3: Memory-Efficient Large Sweep Processing ===")
+
+    def process_large_sweep(base_spec, angles, chunk_size=100):
+        all_transmissions = []
+        all_reflections = []
+
+        n_chunks = (len(angles) + chunk_size - 1) // chunk_size
+        print(f"Processing {len(angles)} angles in {n_chunks} chunks...")
+
+        for i in range(0, len(angles), chunk_size):
+            chunk_angles = angles[i : i + chunk_size]
+            sources = [{"name": f"s{j}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0} for j, angle in enumerate(chunk_angles)]
+
+            spec = dict(base_spec)
+            spec["sources"] = sources
+            results = tr.simulate(spec)
+            all_transmissions.extend([results[f"s{j}"]["efficiency"]["transmission"][0].item() for j in range(len(sources))])
+            all_reflections.extend([results[f"s{j}"]["efficiency"]["reflection"][0].item() for j in range(len(sources))])
+
+            if base_spec["solver"].get("device", "cpu").startswith("cuda") and torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+            print(f"  Processed chunk {i // chunk_size + 1}/{n_chunks}")
+
+        return np.array(all_transmissions), np.array(all_reflections)
+
+    grids = [256, 256]
+    harmonics = [5, 5]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+
+    shape_gen = _shape_generator_cartesian(grids, device="cpu")
+    mask = shape_gen.generate_rectangle_mask(x_size=0.4, y_size=0.2, angle=45)
+
+    base_spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG},
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$mask": mask},
+        "layers": [{"material": "Si", "thickness": 0.5, "is_homogeneous": False, "pattern": {"shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"}}],
+        "output": {"type": "torch"},
+    }
+
+    deg = np.pi / 180
+    many_angles = np.linspace(0, 89, 1000) * deg
+
+    start = time.time()
+    trans_large, refl_large = process_large_sweep(base_spec, many_angles, chunk_size=100)
+    elapsed = time.time() - start
+
+    print(f"\nCompleted in {elapsed:.1f}s")
+    print(f"Results shape: {trans_large.shape}")
+    print(f"Average transmission: {trans_large.mean():.4f}")
+    print("Peak memory usage avoided by chunking!")
+
+    stride = 10
+    angles_deg = many_angles[::stride] * 180 / np.pi
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(angles_deg, trans_large[::stride], "b-", linewidth=1, label="Transmission")
+    plt.plot(angles_deg, refl_large[::stride], "r-", linewidth=1, label="Reflection")
+    plt.xlabel("Incident Angle (degrees)")
+    plt.ylabel("Efficiency")
+    plt.title("Large Angle Sweep (1000 angles)")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.xlim(0, 89)
+    plt.ylim(0, 1.05)
+    plt.savefig(Path(__file__).parent / "large_sweep_chunking.png", dpi=150)
+    plt.close(plt.gcf())
+
+
+def example_gradient_validation():
+    """Explain why gradient validation is not supported via interface solve."""
+    print("\n=== Example 4: Gradient Validation for Batched Solving ===")
+    print("Interface solve runs under torch.no_grad(); use solver-level APIs for gradient validation.")
+
+
+def main():
+    """Run all advanced examples."""
+    print("TorchRDIT Source Batching - Advanced Examples (interface)")
+    print("=======================================================")
+
+    example_multi_angle_optimization()
+    example_robust_design()
+    example_large_sweep_chunking()
+    example_gradient_validation()
+
+    print("\nAll advanced examples completed!")
+    print("Generated plots:")
+    print("  - multi_angle_optimization.png")
+    print("  - robust_design_optimization.png")
+    print("  - large_sweep_chunking.png")
+
+
+if __name__ == "__main__":
+    main()
+
+```
+
+### torchrdit/examples/interface/source_batching_basic.py
+
+Source Batching Basic Usage Examples (interface simulate)
+
+This reproduces `torchrdit/examples/source_batching_basic.py`, but runs the
+forward simulation through the regulated interface API (`tr.simulate`) and
+uses auto harmonics selection (`harmonics="auto"` + `maxG`).
+
+```python
+"""
+Source Batching Basic Usage Examples (interface simulate)
+
+This reproduces `torchrdit/examples/source_batching_basic.py`, but runs the
+forward simulation through the regulated interface API (`tr.simulate`) and
+uses auto harmonics selection (`harmonics="auto"` + `maxG`).
+"""
+
+from __future__ import annotations
+
+import time
+import numpy as np
+import torch
+import matplotlib.pyplot as plt
+
+import torchrdit as tr
+from torchrdit.shapes import ShapeGenerator
+
+
+def _shape_generator_cartesian(grids, device="cpu"):
+    vec_p = torch.linspace(-0.5, 0.5, grids[0], device=device)
+    vec_q = torch.linspace(-0.5, 0.5, grids[1], device=device)
+    mesh_q, mesh_p = torch.meshgrid(vec_q, vec_p, indexing="xy")
+    return ShapeGenerator(mesh_p, mesh_q, tuple(grids))
+
+
+def example_single_vs_batched():
+    """Compare single-source and batched processing via interface."""
+    print("\n=== Example 1: Single vs Batched Processing ===")
+
+    grids = [512, 512]
+    harmonics = [7, 7]
+    maxG = harmonics[0] * harmonics[1]
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    wavelengths = np.array([1.55])
+
+    shape_gen = _shape_generator_cartesian(grids, device="cpu")
+    mask = shape_gen.generate_circle_mask(center=(0, 0), radius=0.3)
+
+    base_spec = {
+        "solver": {
+            "algorithm": "RDIT",
+            "wavelengths": wavelengths,
+            "grids": grids,
+            "harmonics": "auto",
+            "maxG": maxG,
+            "device": device,
+        },
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$mask": mask},
+        "layers": [
+            {
+                "material": "Si",
+                "thickness": 0.5,
+                "is_homogeneous": False,
+                "pattern": {"bg_material": "air", "shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"},
+            }
+        ],
+        "output": {"type": "torch"},
+    }
+
+    print(f"Solver spec uses device: {device}")
+
+    print("\n--- Single Source Processing ---")
+    single_spec = dict(base_spec)
+    single_spec["sources"] = {"theta": 0, "phi": 0, "pte": 1.0, "ptm": 0.0}
+    result = tr.simulate(single_spec)
+
+    print("Single source result:")
+    print(f"  Transmission: {result['efficiency']['transmission'][0].item():.4f}")
+    print(f"  Reflection: {result['efficiency']['reflection'][0].item():.4f}")
+    print(f"  Result type: {type(result).__name__}")
+
+    print("\n--- Batched Source Processing ---")
+    deg = np.pi / 180
+    sources = [
+        {"name": "s0", "theta": float(0 * deg), "phi": 0, "pte": 1.0, "ptm": 0.0},
+        {"name": "s1", "theta": float(30 * deg), "phi": 0, "pte": 1.0, "ptm": 0.0},
+        {"name": "s2", "theta": float(45 * deg), "phi": 0, "pte": 1.0, "ptm": 0.0},
+        {"name": "s3", "theta": float(60 * deg), "phi": 0, "pte": 1.0, "ptm": 0.0},
+    ]
+
+    batch_spec = dict(base_spec)
+    batch_spec["sources"] = sources
+    results = tr.simulate(batch_spec)
+
+    print("Batched results:")
+    print(f"  Result type: {type(results).__name__}")
+    print(f"  Number of sources: {len(sources)}")
+    print("\nTransmission values:")
+    for i, src in enumerate(sources):
+        angle = src["theta"] * 180 / np.pi
+        trans = results[f"s{i}"]["efficiency"]["transmission"][0].item()
+        print(f"  θ={angle:3.0f}°: {trans:.4f}")
+
+
+def example_angle_sweep():
+    """Demonstrate angle sweep with batched sources."""
+    print("\n=== Example 2: Angle Sweep with Batched Sources ===")
+
+    grids = [512, 512]
+    harmonics = [11, 11]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+
+    mask = torch.zeros(512, 512)
+    period = 128
+    duty_cycle = 0.5
+    for i in range(0, 512, period):
+        mask[:, i : i + int(period * duty_cycle)] = 1.0
+
+    deg = np.pi / 180
+    angles = np.linspace(-60, 60, 121) * deg
+    sources = [{"name": f"s{i}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, angle in enumerate(angles)]
+
+    spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG},
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$mask": mask},
+        "layers": [
+            {
+                "material": "Si",
+                "thickness": 0.6,
+                "is_homogeneous": False,
+                "pattern": {"bg_material": "air", "shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"},
+            }
+        ],
+        "sources": sources,
+        "output": {"type": "torch"},
+    }
+
+    print(f"\nComparing performance for {len(sources)} sources:")
+
+    start_time = time.time()
+    for src in sources[:5]:
+        one = dict(spec)
+        one["sources"] = {k: v for k, v in src.items() if k != "name"}
+        _ = tr.simulate(one)
+    sequential_time = (time.time() - start_time) * len(sources) / 5
+    print(f"Sequential processing (estimated): {sequential_time:.2f}s")
+
+    start_time = time.time()
+    results = tr.simulate(spec)
+    batched_time = time.time() - start_time
+    print(f"Batched processing: {batched_time:.2f}s")
+    print(f"Speedup: {sequential_time / batched_time:.1f}x")
+
+    transmissions = np.array([results[f"s{i}"]["efficiency"]["transmission"][0].detach().cpu().numpy() for i in range(len(sources))])
+    reflections = np.array([results[f"s{i}"]["efficiency"]["reflection"][0].detach().cpu().numpy() for i in range(len(sources))])
+    angles_deg = angles * 180 / np.pi
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(angles_deg, transmissions, "b-", linewidth=2, label="Transmission")
+    plt.plot(angles_deg, reflections, "r-", linewidth=2, label="Reflection")
+    plt.plot(angles_deg, transmissions + reflections, "k--", linewidth=1, label="Sum", alpha=0.5)
+    plt.xlabel("Incident Angle (degrees)")
+    plt.ylabel("Efficiency")
+    plt.title("Angular Response of Silicon Grating")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.xlim(-60, 60)
+    plt.ylim(0, 1.05)
+    plt.savefig("angle_sweep_basic.png", dpi=150)
+    plt.show()
+
+    best_idx = int(np.argmax(transmissions))
+    print(f"\nMaximum transmission: {transmissions[best_idx]:.4f}")
+    print(f"Occurs at angle: {angles_deg[best_idx]:.1f}°")
+
+
+def example_polarization_analysis():
+    """Demonstrate polarization state analysis with batched sources."""
+    print("\n=== Example 3: Polarization State Analysis ===")
+
+    grids = [256, 256]
+    harmonics = [7, 7]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+
+    shape_gen = _shape_generator_cartesian(grids, device="cpu")
+    mask = shape_gen.generate_rectangle_mask(center=(0, 0), x_size=0.3, y_size=0.5, angle=0)
+
+    theta = 30 * np.pi / 180
+    polarizations = [
+        {"name": "TE", "pte": 1.0, "ptm": 0.0},
+        {"name": "TM", "pte": 0.0, "ptm": 1.0},
+        {"name": "45° Linear", "pte": 0.7071, "ptm": 0.7071},
+        {"name": "-45° Linear", "pte": 0.7071, "ptm": -0.7071},
+        {"name": "RCP-like", "pte": 0.7071, "ptm": 0.5},
+        {"name": "LCP-like", "pte": 0.7071, "ptm": -0.5},
+    ]
+
+    sources = [{"name": f"s{i}", "theta": float(theta), "phi": 0, "pte": pol["pte"], "ptm": pol["ptm"]} for i, pol in enumerate(polarizations)]
+
+    spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG},
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$mask": mask},
+        "layers": [
+            {"material": "air", "thickness": 0.5, "is_homogeneous": True},
+            {"material": "Si", "thickness": 0.5, "is_homogeneous": False, "pattern": {"shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"}},
+            {"material": "air", "thickness": 0.5, "is_homogeneous": True},
+        ],
+        "sources": sources,
+        "output": {"type": "torch"},
+    }
+
+    results = tr.simulate(spec)
+    transmission = np.array([results[f"s{i}"]["efficiency"]["transmission"][0].detach().cpu().numpy() for i in range(len(polarizations))])
+    reflection = np.array([results[f"s{i}"]["efficiency"]["reflection"][0].detach().cpu().numpy() for i in range(len(polarizations))])
+
+    fig, ax = plt.subplots(1, 1, figsize=(10, 6))
+    x = np.arange(len(polarizations))
+    width = 0.35
+
+    ax.bar(x - width / 2, transmission, width, label="Transmission", color="blue", alpha=0.7)
+    ax.bar(x + width / 2, reflection, width, label="Reflection", color="red", alpha=0.7)
+    ax.set_xlabel("Polarization State")
+    ax.set_ylabel("Efficiency")
+    ax.set_title("Polarization-Dependent Response at 30° Incidence")
+    ax.set_xticks(x)
+    ax.set_xticklabels([p["name"] for p in polarizations], rotation=45, ha="right")
+    ax.legend()
+    ax.grid(True, alpha=0.3, axis="y")
+    ax.set_ylim(0, 1.05)
+
+    plt.tight_layout()
+    plt.savefig("polarization_analysis_basic.png", dpi=150)
+    plt.show()
+
+    print("\nPolarization analysis results:")
+    for i, pol in enumerate(polarizations):
+        print(f"{pol['name']:15s}: T={transmission[i]:.4f}, R={reflection[i]:.4f}")
+
+
+def example_parameter_sweep():
+    """Demonstrate mixed parameter sweeps in a single batch."""
+    print("\n=== Example 4: Mixed Parameter Sweep ===")
+
+    grids = [256, 256]
+    harmonics = [5, 5]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+
+    shape_gen = _shape_generator_cartesian(grids, device="cpu")
+    mask = shape_gen.generate_circle_mask(center=(0, 0), radius=0.25)
+
+    deg = np.pi / 180
+    mixed_sources = [
+        {"name": "s0", "theta": float(0 * deg), "phi": 0, "pte": 1.0, "ptm": 0.0},
+        {"name": "s1", "theta": float(30 * deg), "phi": 0, "pte": 1.0, "ptm": 0.0},
+        {"name": "s2", "theta": float(60 * deg), "phi": 0, "pte": 1.0, "ptm": 0.0},
+        {"name": "s3", "theta": float(45 * deg), "phi": 0, "pte": 0.0, "ptm": 1.0},
+        {"name": "s4", "theta": float(45 * deg), "phi": 0, "pte": 0.707, "ptm": 0.707},
+        {"name": "s5", "theta": float(30 * deg), "phi": float(45 * deg), "pte": 1.0, "ptm": 0.0},
+        {"name": "s6", "theta": float(30 * deg), "phi": float(90 * deg), "pte": 1.0, "ptm": 0.0},
+    ]
+
+    spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG},
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$mask": mask},
+        "layers": [{"material": "Si", "thickness": 0.4, "is_homogeneous": False, "pattern": {"shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"}}],
+        "sources": mixed_sources,
+        "output": {"type": "torch"},
+    }
+
+    results = tr.simulate(spec)
+    theta_values = np.array([src["theta"] for src in mixed_sources])
+
+    print("\nUnique theta values (degrees):", np.unique(theta_values) * 180 / np.pi)
+    print("\nMixed parameter sweep results:")
+    for i, src in enumerate(mixed_sources):
+        trans = results[f"s{i}"]["efficiency"]["transmission"][0].item()
+        print(
+            f"  θ={src['theta']*180/np.pi:5.1f}°, "
+            f"φ={src['phi']*180/np.pi:5.1f}°, "
+            f"pte={src['pte']:.3f}, ptm={src['ptm']:.3f} "
+            f"→ T={trans:.4f}"
+        )
+
+
+def main():
+    """Run all basic examples."""
+    print("TorchRDIT Source Batching - Basic Examples (interface)")
+    print("====================================================")
+
+    example_single_vs_batched()
+    example_angle_sweep()
+    example_polarization_analysis()
+    example_parameter_sweep()
+
+    print("\nAll basic examples completed!")
+    print("Generated plots:")
+    print("  - angle_sweep_basic.png")
+    print("  - polarization_analysis_basic.png")
+
+
+if __name__ == "__main__":
+    main()
+
+```
+
+### torchrdit/examples/interface/source_batching_performance.py
+
+Source Batching Performance Benchmarks (interface simulate/optimize)
+
+This reproduces `torchrdit/examples/source_batching_performance.py`, but uses the
+regulated interface APIs and auto harmonics selection (`harmonics="auto"` + `maxG`).
+
+```python
+"""
+Source Batching Performance Benchmarks (interface simulate/optimize)
+
+This reproduces `torchrdit/examples/source_batching_performance.py`, but uses the
+regulated interface APIs and auto harmonics selection (`harmonics="auto"` + `maxG`).
+"""
+
+from __future__ import annotations
+
+import gc
+import time
+from pathlib import Path
+import numpy as np
+import torch
+import matplotlib.pyplot as plt
+
+import torchrdit as tr
+from torchrdit.shapes import ShapeGenerator
+
+
+def _shape_generator_cartesian(grids, device="cpu"):
+    vec_p = torch.linspace(-0.5, 0.5, grids[0], device=device)
+    vec_q = torch.linspace(-0.5, 0.5, grids[1], device=device)
+    mesh_q, mesh_p = torch.meshgrid(vec_q, vec_p, indexing="xy")
+    return ShapeGenerator(mesh_p, mesh_q, tuple(grids))
+
+
+def benchmark_scaling():
+    """Benchmark performance scaling with number of sources."""
+    print("\n=== Benchmark 1: Performance Scaling with Number of Sources ===")
+
+    grids = [256, 256]
+    harmonics = [7, 7]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    shape_gen = _shape_generator_cartesian(grids, device="cpu")
+    mask = shape_gen.generate_circle_mask(center=(0, 0), radius=0.3)
+
+    base_spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG, "device": device},
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$mask": mask},
+        "layers": [{"material": "Si", "thickness": 0.5, "is_homogeneous": False, "pattern": {"shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"}}],
+        "output": {"type": "torch"},
+    }
+
+    n_sources_list = [1, 2, 5, 10, 20, 40, 80]
+    sequential_times = []
+    batched_times = []
+    speedups = []
+
+    deg = np.pi / 180
+
+    for n_sources in n_sources_list:
+        angles = np.linspace(0, 60, n_sources) * deg
+        sources = [{"name": f"s{i}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, angle in enumerate(angles)]
+
+        gc.collect()
+        if device.startswith("cuda") and torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+        start = time.time()
+        for src in sources:
+            one = dict(base_spec)
+            one["sources"] = {k: v for k, v in src.items() if k != "name"}
+            _ = tr.simulate(one)
+        seq_time = time.time() - start
+        sequential_times.append(seq_time)
+
+        gc.collect()
+        if device.startswith("cuda") and torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+        start = time.time()
+        batch_spec = dict(base_spec)
+        batch_spec["sources"] = sources
+        _ = tr.simulate(batch_spec)
+        batch_time = time.time() - start
+        batched_times.append(batch_time)
+
+        speedup = seq_time / batch_time if batch_time > 0 else 1.0
+        speedups.append(speedup)
+
+        print(f"N={n_sources:3d}: Sequential={seq_time:6.3f}s, Batched={batch_time:6.3f}s, Speedup={speedup:.2f}x")
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+    ax1.plot(n_sources_list, sequential_times, "ro-", linewidth=2, markersize=8, label="Sequential")
+    ax1.plot(n_sources_list, batched_times, "bo-", linewidth=2, markersize=8, label="Batched")
+    ax1.set_xlabel("Number of Sources")
+    ax1.set_ylabel("Time (seconds)")
+    ax1.set_title("Processing Time Comparison")
+    ax1.legend()
+    ax1.grid(True, alpha=0.3)
+    ax1.set_yscale("log")
+
+    ax2.plot(n_sources_list, speedups, "go-", linewidth=2, markersize=8)
+    ax2.axhline(y=1, color="k", linestyle="--", alpha=0.5)
+    ax2.set_xlabel("Number of Sources")
+    ax2.set_ylabel("Speedup Factor")
+    ax2.set_title("Batched Processing Speedup")
+    ax2.grid(True, alpha=0.3)
+    ax2.set_ylim(0, max(speedups) * 1.2)
+
+    plt.tight_layout()
+    plt.savefig(Path(__file__).parent / "performance_scaling.png", dpi=150)
+    plt.close()
+
+    print(f"\nAverage speedup for N>1: {np.mean(speedups[1:]):.2f}x")
+
+
+def benchmark_complexity():
+    """Benchmark performance with different structure complexities."""
+    print("\n=== Benchmark 2: Impact of Structure Complexity ===")
+
+    harmonics_values = [3, 5, 7, 9, 11]
+    speedups = []
+    n_sources = 20
+
+    deg = np.pi / 180
+    angles = np.linspace(0, 60, n_sources) * deg
+
+    for harmonics in harmonics_values:
+        maxG = harmonics * harmonics
+        grids = [256, 256]
+        wavelengths = np.array([1.55])
+
+        shape_gen = _shape_generator_cartesian(grids, device="cpu")
+        mask = shape_gen.generate_circle_mask(center=(0, 0), radius=0.3)
+
+        base_spec = {
+            "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG},
+            "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+            "vars": {"$mask": mask},
+            "layers": [{"material": "Si", "thickness": 0.5, "is_homogeneous": False, "pattern": {"shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"}}],
+            "output": {"type": "torch"},
+        }
+
+        sources = [{"name": f"s{i}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, angle in enumerate(angles)]
+
+        start = time.time()
+        for src in sources[:3]:
+            one = dict(base_spec)
+            one["sources"] = {k: v for k, v in src.items() if k != "name"}
+            _ = tr.simulate(one)
+        seq_time = (time.time() - start) * n_sources / 3
+
+        start = time.time()
+        batch_spec = dict(base_spec)
+        batch_spec["sources"] = sources
+        _ = tr.simulate(batch_spec)
+        batch_time = time.time() - start
+
+        speedup = seq_time / batch_time if batch_time > 0 else 1.0
+        speedups.append(speedup)
+
+        print(f"harmonics={harmonics}x{harmonics}: Sequential≈{seq_time:.3f}s, Batched={batch_time:.3f}s, Speedup={speedup:.2f}x")
+
+    plt.figure(figsize=(8, 6))
+    plt.plot(harmonics_values, speedups, "bo-", linewidth=2, markersize=8)
+    plt.xlabel("Fourier Harmonics (harmonics)")
+    plt.ylabel("Speedup Factor")
+    plt.title(f"Speedup vs Structure Complexity ({n_sources} sources)")
+    plt.grid(True, alpha=0.3)
+    plt.savefig(Path(__file__).parent / "complexity_impact.png", dpi=150)
+    plt.close()
+
+
+def benchmark_wavelength_angle_sweep():
+    """Benchmark combined wavelength and angle sweeps."""
+    print("\n=== Benchmark 3: Combined Wavelength and Angle Sweep ===")
+
+    wavelengths = np.linspace(1.5, 1.6, 5)
+    grids = [256, 256]
+    harmonics = [5, 5]
+    maxG = harmonics[0] * harmonics[1]
+
+    deg = np.pi / 180
+    angles = np.linspace(0, 60, 13) * deg
+    sources = [{"name": f"s{i}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, angle in enumerate(angles)]
+
+    spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG},
+        "materials": {"Si": {"permittivity": 12.25}, "SiO2": {"permittivity": 2.25}},
+        "layers": [
+            {"material": "SiO2", "thickness": 0.5, "is_homogeneous": True},
+            {"material": "Si", "thickness": 0.1, "is_homogeneous": True},
+            {"material": "SiO2", "thickness": 0.2, "is_homogeneous": True},
+            {"material": "Si", "thickness": 0.1, "is_homogeneous": True},
+            {"material": "SiO2", "thickness": 0.5, "is_homogeneous": True},
+        ],
+        "sources": sources,
+        "output": {"type": "torch"},
+    }
+
+    print(f"Processing {len(wavelengths)} wavelengths x {len(sources)} angles = {len(wavelengths) * len(sources)} total calculations")
+
+    start = time.time()
+    for src in sources[:3]:
+        one = dict(spec)
+        one["sources"] = {k: v for k, v in src.items() if k != "name"}
+        _ = tr.simulate(one)
+    est_seq_time = (time.time() - start) * len(sources) / 3
+
+    start = time.time()
+    results = tr.simulate(spec)
+    batch_time = time.time() - start
+
+    speedup = est_seq_time / batch_time if batch_time > 0 else 1.0
+    print(f"\nEstimated sequential: {est_seq_time:.2f}s")
+    print(f"Batched processing: {batch_time:.2f}s")
+    print(f"Speedup factor: {speedup:.1f}x")
+
+    transmission = np.stack([results[f"s{i}"]["efficiency"]["transmission"].detach().cpu().numpy() for i in range(len(sources))], axis=0)
+
+    plt.figure(figsize=(10, 6))
+    im = plt.imshow(transmission, aspect="auto", origin="lower", extent=[wavelengths[0], wavelengths[-1], 0, 60], cmap="viridis", vmin=0, vmax=1)
+    plt.xlabel("Wavelength (um)")
+    plt.ylabel("Incident Angle (degrees)")
+    plt.title("Transmission Map (Wavelength x Angle)")
+    plt.colorbar(im, label="Transmission")
+    plt.savefig(Path(__file__).parent / "wavelength_angle_map.png", dpi=150)
+    plt.close()
+
+
+def benchmark_memory_usage():
+    """Compare memory usage patterns between sequential and batched processing."""
+    print("\n=== Benchmark 4: Memory Usage Comparison ===")
+
+    if not torch.cuda.is_available():
+        print("GPU not available, skipping memory benchmark")
+        return
+
+    grids = [512, 512]
+    harmonics = [9, 9]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+    device = "cuda"
+
+    shape_gen = _shape_generator_cartesian(grids, device="cpu")
+    mask = shape_gen.generate_circle_mask(center=(0, 0), radius=0.3)
+
+    base_spec = {
+        "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG, "device": device},
+        "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+        "vars": {"$mask": mask},
+        "layers": [{"material": "Si", "thickness": 0.5, "is_homogeneous": False, "pattern": {"shapes": [{"name": "m", "type": "mask", "value": "$mask"}], "layer_shape": "m"}}],
+        "output": {"type": "torch"},
+    }
+
+    n_sources_list = [10, 20, 40, 80]
+    peak_memory_seq = []
+    peak_memory_batch = []
+
+    deg = np.pi / 180
+
+    for n_sources in n_sources_list:
+        angles = np.linspace(0, 60, n_sources) * deg
+        sources = [{"name": f"s{i}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, angle in enumerate(angles)]
+
+        torch.cuda.reset_peak_memory_stats()
+        torch.cuda.empty_cache()
+
+        for src in sources:
+            one = dict(base_spec)
+            one["sources"] = {k: v for k, v in src.items() if k != "name"}
+            _ = tr.simulate(one)
+
+        peak_seq = torch.cuda.max_memory_allocated() / 1024**2
+        peak_memory_seq.append(peak_seq)
+
+        torch.cuda.reset_peak_memory_stats()
+        torch.cuda.empty_cache()
+
+        batch_spec = dict(base_spec)
+        batch_spec["sources"] = sources
+        _ = tr.simulate(batch_spec)
+
+        peak_batch = torch.cuda.max_memory_allocated() / 1024**2
+        peak_memory_batch.append(peak_batch)
+
+        print(f"N={n_sources:3d}: Sequential={peak_seq:7.1f}MB, Batched={peak_batch:7.1f}MB, Ratio={peak_batch/peak_seq:.2f}x")
+
+    plt.figure(figsize=(8, 6))
+    plt.plot(n_sources_list, peak_memory_seq, "ro-", linewidth=2, markersize=8, label="Sequential")
+    plt.plot(n_sources_list, peak_memory_batch, "bo-", linewidth=2, markersize=8, label="Batched")
+    plt.xlabel("Number of Sources")
+    plt.ylabel("Peak Memory Usage (MB)")
+    plt.title("Memory Usage Comparison")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.savefig(Path(__file__).parent / "memory_usage.png", dpi=150)
+    plt.close()
+
+
+def benchmark_optimization_overhead():
+    """Benchmark optimization step time for different batch sizes."""
+    print("\n=== Benchmark 5: Optimization Overhead ===")
+
+    grids = [256, 256]
+    harmonics = [5, 5]
+    maxG = harmonics[0] * harmonics[1]
+    wavelengths = np.array([1.55])
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    n_sources_list = [1, 5, 10, 20]
+    step_times = []
+
+    deg = np.pi / 180
+
+    for n_sources in n_sources_list:
+        angles = np.linspace(0, 60, n_sources) * deg
+        sources = [{"name": f"s{i}", "theta": float(angle), "phi": 0, "pte": 1.0, "ptm": 0.0} for i, angle in enumerate(angles)]
+
+        radius = torch.tensor(0.3, dtype=torch.float32, device=device, requires_grad=True)
+        spec = {
+            "solver": {"algorithm": "RDIT", "wavelengths": wavelengths, "grids": grids, "harmonics": "auto", "maxG": maxG, "device": device},
+            "materials": {"Si": {"permittivity": 12.25}, "air": {"permittivity": 1.0}},
+            "vars": {"$r": radius},
+            "layers": [{"material": "Si", "thickness": 0.5, "is_homogeneous": False, "pattern": {"bg_material": "air", "shapes": [{"name": "c", "type": "circle", "center": [0, 0], "radius": "$r"}], "layer_shape": "c"}}],
+            "sources": sources,
+            "output": {"type": "torch"},
+        }
+
+        term_list = [f"Results['s{i}']['efficiency']['transmission'][0]" for i in range(len(sources))]
+        objective = f"-mean([{', '.join(term_list)}])"
+
+        start = time.time()
+        _ = tr.optimize(spec, objective=objective, options={"steps": 1, "optimizer": {"name": "adam", "lr": 1e-2}})
+        step_time = time.time() - start
+        step_times.append(step_time)
+
+        print(f"N={n_sources:2d}: Optimize step time={step_time:.3f}s")
+
+    fig, ax = plt.subplots(1, 1, figsize=(8, 5))
+    ax.plot(n_sources_list, step_times, "go-", linewidth=2, markersize=8)
+    ax.set_xlabel("Number of Sources")
+    ax.set_ylabel("Step Time (seconds)")
+    ax.set_title("Optimization Step Time vs Batch Size")
+    ax.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(Path(__file__).parent / "optimization_overhead.png", dpi=150)
+    plt.close()
+
+
+def main():
+    """Run all performance benchmarks."""
+    print("TorchRDIT Source Batching - Performance Benchmarks (interface)")
+    print("=============================================================")
+
+    benchmark_scaling()
+    benchmark_complexity()
+    benchmark_wavelength_angle_sweep()
+    benchmark_memory_usage()
+    benchmark_optimization_overhead()
+
+    print("\nAll performance benchmarks completed!")
+    print("Generated plots:")
+    print("  - performance_scaling.png")
+    print("  - complexity_impact.png")
+    print("  - wavelength_angle_map.png")
+    print("  - memory_usage.png")
+    print("  - optimization_overhead.png")
+
+
+if __name__ == "__main__":
+    main()
+
+```
+
+### torchrdit/examples/source_batching_advanced.py
 
 Source Batching Advanced Examples for TorchRDIT v0.1.22
 
@@ -2286,8 +5273,8 @@ def example_multi_angle_optimization():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[7, 7],
+        grids=[256, 256],
+        harmonics=[7, 7],
         device='cuda' if torch.cuda.is_available() else 'cpu'
     )
     
@@ -2394,8 +5381,8 @@ def example_robust_design():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[7, 7],
+        grids=[256, 256],
+        harmonics=[7, 7],
         device='cuda' if torch.cuda.is_available() else 'cpu'
     )
     
@@ -2561,8 +5548,8 @@ def example_large_sweep_chunking():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[5, 5]
+        grids=[256, 256],
+        harmonics=[5, 5]
     )
     
     si = create_material(name="Si", permittivity=12.25)
@@ -2614,8 +5601,8 @@ def example_gradient_validation():
         solver = create_solver(
             algorithm=Algorithm.RDIT,
             lam0=np.array([1.55]),
-            rdim=[128, 128],
-            kdim=[5, 5],
+            grids=[128, 128],
+            harmonics=[5, 5],
             device='cuda' if torch.cuda.is_available() else 'cpu'
         )
         si = create_material(name="Si", permittivity=12.25)
@@ -2725,7 +5712,7 @@ if __name__ == "__main__":
     main()
 ```
 
-### source_batching_basic
+### torchrdit/examples/source_batching_basic.py
 
 Source Batching Basic Usage Examples for TorchRDIT v0.1.22
 
@@ -2770,8 +5757,8 @@ def example_single_vs_batched():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),  # 1.55 μm wavelength
-        rdim=[512, 512],        # Real-space dimensions
-        kdim=[7, 7],            # k-space dimensions
+        grids=[512, 512],        # Real-space dimensions
+        harmonics=[7, 7],            # k-space dimensions
         device='cuda' if torch.cuda.is_available() else 'cpu'
     )
     
@@ -2841,8 +5828,8 @@ def example_angle_sweep():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[512, 512],
-        kdim=[11, 11]
+        grids=[512, 512],
+        harmonics=[11, 11]
     )
     
     # Add materials
@@ -2923,8 +5910,8 @@ def example_polarization_analysis():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[7, 7]
+        grids=[256, 256],
+        harmonics=[7, 7]
     )
     
     # Add materials
@@ -3012,8 +5999,8 @@ def example_parameter_sweep():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[5, 5]
+        grids=[256, 256],
+        harmonics=[5, 5]
     )
     
     # Add materials and simple structure
@@ -3079,7 +6066,7 @@ if __name__ == "__main__":
     main()
 ```
 
-### source_batching_performance
+### torchrdit/examples/source_batching_performance.py
 
 Source Batching Performance Comparison for TorchRDIT v0.1.22
 
@@ -3128,8 +6115,8 @@ def benchmark_scaling():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[7, 7],
+        grids=[256, 256],
+        harmonics=[7, 7],
         device='cuda' if torch.cuda.is_available() else 'cpu'
     )
     
@@ -3223,7 +6210,7 @@ def benchmark_complexity():
     """Benchmark performance with different structure complexities."""
     print("\n=== Benchmark 2: Impact of Structure Complexity ===")
     
-    kdim_values = [3, 5, 7, 9, 11]
+    harmonics_values = [3, 5, 7, 9, 11]
     speedups = []
     
     # Fixed number of sources
@@ -3231,13 +6218,13 @@ def benchmark_complexity():
     deg = np.pi / 180
     angles = np.linspace(0, 60, n_sources) * deg
     
-    for kdim in kdim_values:
+    for harmonics in harmonics_values:
         # Create solver with varying complexity
         solver = create_solver(
             algorithm=Algorithm.RDIT,
             lam0=np.array([1.55]),
-            rdim=[256, 256],
-            kdim=[kdim, kdim],
+            grids=[256, 256],
+            harmonics=[harmonics, harmonics],
             device='cuda' if torch.cuda.is_available() else 'cpu'
         )
         
@@ -3271,13 +6258,13 @@ def benchmark_complexity():
         speedup = seq_time / batch_time
         speedups.append(speedup)
         
-        print(f"kdim={kdim}x{kdim}: Sequential≈{seq_time:.3f}s, "
+        print(f"harmonics={harmonics}x{harmonics}: Sequential≈{seq_time:.3f}s, "
               f"Batched={batch_time:.3f}s, Speedup={speedup:.2f}x")
     
     # Plot
     plt.figure(figsize=(8, 6))
-    plt.plot(kdim_values, speedups, 'bo-', linewidth=2, markersize=8)
-    plt.xlabel('Fourier Harmonics (kdim)')
+    plt.plot(harmonics_values, speedups, 'bo-', linewidth=2, markersize=8)
+    plt.xlabel('Fourier Harmonics (harmonics)')
     plt.ylabel('Speedup Factor')
     plt.title(f'Speedup vs Structure Complexity ({n_sources} sources)')
     plt.grid(True, alpha=0.3)
@@ -3294,8 +6281,8 @@ def benchmark_wavelength_angle_sweep():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=wavelengths,
-        rdim=[256, 256],
-        kdim=[5, 5],
+        grids=[256, 256],
+        harmonics=[5, 5],
         device='cuda' if torch.cuda.is_available() else 'cpu'
     )
     
@@ -3364,8 +6351,8 @@ def benchmark_memory_usage():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[512, 512],
-        kdim=[9, 9],
+        grids=[512, 512],
+        harmonics=[9, 9],
         device='cuda'
     )
     
@@ -3466,8 +6453,8 @@ def benchmark_optimization_overhead():
     solver = create_solver(
         algorithm=Algorithm.RDIT,
         lam0=np.array([1.55]),
-        rdim=[256, 256],
-        kdim=[5, 5],
+        grids=[256, 256],
+        harmonics=[5, 5],
         device='cuda' if torch.cuda.is_available() else 'cpu'
     )
     
