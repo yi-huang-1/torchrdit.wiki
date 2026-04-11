@@ -68,6 +68,7 @@ The API reference below is generated automatically from the source.
     * [project](#torchrdit.vector.FourierExpansionManager.project)
     * [reconstruct](#torchrdit.vector.FourierExpansionManager.reconstruct)
     * [fourier\_penalty\_weights](#torchrdit.vector.FourierExpansionManager.fourier_penalty_weights)
+    * [real\_ifft\_matrices](#torchrdit.vector.FourierExpansionManager.real_ifft_matrices)
   * [generate\_expansion](#torchrdit.vector.generate_expansion)
   * [min\_array\_shape\_for\_expansion](#torchrdit.vector.min_array_shape_for_expansion)
   * [fft](#torchrdit.vector.fft)
@@ -262,6 +263,26 @@ def fourier_penalty_weights() -> torch.Tensor
 ```
 
 Return Fourier penalty weights on the current device/dtype.
+
+<a id="torchrdit.vector.FourierExpansionManager.real_ifft_matrices"></a>
+
+#### real\_ifft\_matrices
+
+```python
+def real_ifft_matrices(
+        shape: Tuple[int, int], *, device: torch.device,
+        dtype: torch.dtype) -> Tuple[torch.Tensor, torch.Tensor]
+```
+
+Build cos/sin matrices for real-arithmetic IFFT reconstruction.
+
+Returns ``(cos_matrix, sin_matrix)`` each of shape ``(H*W, num_terms)``
+such that the real part of the IFFT can be computed as::
+
+    field_real = cos_matrix @ re_coeffs - sin_matrix @ im_coeffs
+
+These matrices are **not** cached because the spatial ``shape`` may
+vary across calls (e.g. different ``filter_and_adjust`` resolutions).
 
 <a id="torchrdit.vector.generate_expansion"></a>
 
