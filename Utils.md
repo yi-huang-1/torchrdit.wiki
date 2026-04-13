@@ -1,6 +1,7 @@
 # Table of Contents
 
 * [torchrdit.utils](#torchrdit.utils)
+  * [SMatrix](#torchrdit.utils.SMatrix)
   * [tensor\_params\_check](#torchrdit.utils.tensor_params_check)
   * [EigComplex](#torchrdit.utils.EigComplex)
     * [forward](#torchrdit.utils.EigComplex.forward)
@@ -23,6 +24,32 @@ Utilities for TorchRDIT.
 This module contains helper functions used across TorchRDIT, including the
 recommended high-level factory for creating `MaterialClass` instances via
 `create_material()`.
+
+<a id="torchrdit.utils.SMatrix"></a>
+
+## SMatrix Objects
+
+```python
+@dataclass
+class SMatrix(Mapping[str, torch.Tensor])
+```
+
+Typed scattering matrix container used throughout the solver internals.
+
+Replaces the ``dict[str, Tensor]`` convention with attribute access,
+enabling IDE autocompletion, static type checking, and ``torch.compile``
+compatibility (attribute access is traceable; dict lookup is not).
+
+**Attributes**:
+
+- `S11` - Reflection coefficient matrix (port 1 → port 1).
+- `S12` - Transmission coefficient matrix (port 2 → port 1).
+- `S21` - Transmission coefficient matrix (port 1 → port 2).
+- `S22` - Reflection coefficient matrix (port 2 → port 2).
+  
+  All tensors share the same shape, typically ``(..., 2M, 2M)`` where
+  ``M = harmonics[0] * harmonics[1]`` and leading dims are
+  ``(n_sources, n_freqs)`` or similar batch dimensions.
 
 <a id="torchrdit.utils.tensor_params_check"></a>
 
@@ -366,8 +393,7 @@ where a1, a2 are incoming waves and b1, b2 are outgoing waves.
 
 **Returns**:
 
-- `dict` - S-matrix dictionary with keys 'S11', 'S12', 'S21', 'S22' mapping to the
-  corresponding blocks of the scattering matrix.
+- `SMatrix` - Scattering matrix with S11=S22=0, S12=S21=I.
   
 
 **Notes**:
@@ -381,9 +407,9 @@ where a1, a2 are incoming waves and b1, b2 are outgoing waves.
 ### redhstar
 
 ```python
-def redhstar(smat_a: dict,
-             smat_b: dict,
-             tcomplex: torch.dtype = torch.complex64) -> dict
+def redhstar(smat_a: SMatrix,
+             smat_b: SMatrix,
+             tcomplex: torch.dtype = torch.complex64) -> SMatrix
 ```
 
 Compute the Redheffer star product of two scattering matrices (optimized version).
@@ -407,18 +433,15 @@ This optimized implementation includes:
 
 **Arguments**:
 
-- `smat_a` - First scattering matrix (dictionary with keys 'S11', 'S12', 'S21', 'S22')
-  This represents the layer or structure closer to the reference medium.
-- `smat_b` - Second scattering matrix (dictionary with keys 'S11', 'S12', 'S21', 'S22')
-  This represents the layer or structure closer to the transmission medium.
+- `smat_a` - First scattering matrix (layer closer to the reference medium).
+- `smat_b` - Second scattering matrix (layer closer to the transmission medium).
 - `tcomplex` - PyTorch complex data type to use for intermediate calculations.
   Default is torch.complex64.
   
 
 **Returns**:
 
-- `dict` - Combined scattering matrix as a dictionary with keys 'S11', 'S12', 'S21', 'S22'
-  representing the four blocks of the scattering matrix of the combined system.
+- `SMatrix` - Combined scattering matrix of the cascaded system.
   
 
 **Notes**:

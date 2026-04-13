@@ -19,9 +19,6 @@
     * [device\_resolution](#torchrdit.solver.FourierBaseSolver.device_resolution)
     * [add\_source](#torchrdit.solver.FourierBaseSolver.add_source)
     * [solve](#torchrdit.solver.FourierBaseSolver.solve)
-    * [update\_er\_with\_mask](#torchrdit.solver.FourierBaseSolver.update_er_with_mask)
-    * [update\_layer\_thickness](#torchrdit.solver.FourierBaseSolver.update_layer_thickness)
-    * [expand\_dims](#torchrdit.solver.FourierBaseSolver.expand_dims)
   * [RCWASolver](#torchrdit.solver.RCWASolver)
     * [set\_rdit\_order](#torchrdit.solver.RCWASolver.set_rdit_order)
   * [RDITSolver](#torchrdit.solver.RDITSolver)
@@ -765,58 +762,25 @@ print(f"Best angle: {sources[best_idx]['theta'] * 180/np.pi:.1f}°")
 def softplus_protect_kz(kz, min_kz=1e-3, beta=100)
 ```
 
-Apply differentiable protection to small kz values using softplus.
-
-This function provides a smooth, differentiable alternative to torch.where
-for protecting against numerical instabilities when kz values are very small.
-
-**Arguments**:
-
-- `kz` - Complex tensor of kz values to protect
-- `min_kz` - Minimum threshold for kz magnitude (default: 1e-3)
-- `beta` - Sharpness parameter for softplus transition (default: 100)
-  
-
-**Returns**:
-
-  Protected kz values with smooth transition around threshold
-  
-
-**Notes**:
-
-  Higher beta values create sharper transitions but may affect gradient smoothness.
-  The default beta=100 provides a good balance between accuracy and differentiability.
+Backward-compatible wrapper. See :func:`numerics.softplus_magnitude_floor`.
 
 <a id="torchrdit.solver.softplus_clamp_min"></a>
 
 ### softplus\_clamp\_min
 
 ```python
-def softplus_clamp_min(x, min_val, beta=100)
+def softplus_clamp_min(x, min_val=0.0, beta=100)
 ```
 
-Apply differentiable minimum clamping using softplus.
-
-This function provides a smooth, differentiable alternative to torch.maximum
-for ensuring values stay above a minimum threshold.
-
-**Arguments**:
-
-- `x` - Real tensor of values to clamp
-- `min_val` - Minimum value threshold
-- `beta` - Sharpness parameter for softplus transition (default: 100)
-  
-
-**Returns**:
-
-  Clamped values with smooth transition at threshold
+Backward-compatible wrapper. See :func:`numerics.softplus_floor`.
 
 <a id="torchrdit.solver.FourierBaseSolver"></a>
 
 ## FourierBaseSolver Objects
 
 ```python
-class FourierBaseSolver(Cell3D, SolverSubjectMixin)
+class FourierBaseSolver(Cell3D, SolverSubjectMixin, LayerProcessingMixin,
+                        FieldCalculationMixin, ExternalRegionsMixin)
 ```
 
 Base class for Fourier-based electromagnetic solvers.
@@ -1308,213 +1272,6 @@ for i in range(100):
   electromagnetic simulation, Maxwell's equations, diffraction, reflection,
   transmission, efficiency, automatic differentiation, gradient,
   inverse design, field computation, optimization, differentiable simulation
-
-<a id="torchrdit.solver.FourierBaseSolver.update_er_with_mask"></a>
-
-### FourierBaseSolver.update\_er\_with\_mask
-
-```python
-def update_er_with_mask(mask: torch.Tensor,
-                        layer_index: int,
-                        bg_material: str = "air",
-                        method: str = "FFT") -> None
-```
-
-Update the permittivity distribution in a layer using a binary mask.
-
-This method allows you to define the spatial distribution of materials in a layer
-using a binary mask. The mask defines regions where the foreground material (mask=1)
-and background material (mask=0) are located. This is particularly useful for
-defining complex patterns, gratings, or arbitrary shapes within a layer.
-
-This functionality is a key component for meta-optics design, enabling the creation of:
-- Parameter-constrained and free-form meta-atoms
-- Reconfigurable photonic structures
-- Meta-lenses and beam deflectors
-- Complex diffractive elements
-
-When combined with automatic differentiation, this method enables gradient-based
-optimization for the inverse design of meta-optics devices, as demonstrated in
-"Eigendecomposition-free inverse design of meta-optics devices" (Huang et al., 2024).
-
-If the specified layer is currently homogeneous, it will be automatically
-converted to a grating (patterned) layer. The method computes the Fourier
-transform of the pattern to obtain the permittivity distribution in k-space,
-which is required for the RCWA/R-DIT calculations.
-
-The method supports two approaches for computing the Toeplitz matrix:
-- 'FFT': Uses Fast Fourier Transform, suitable for all cell types
-- 'Analytical': Uses analytical expressions, only available for Cartesian cells
-
-**Arguments**:
-
-- `mask` - Binary tensor representing the pattern mask, where:
-  - 1 (or True) represents the foreground material (from the layer's material)
-  - 0 (or False) represents the background material (specified by bg_material)
-  The mask dimensions must match the real-space dimensions (grids) of the solver.
-  
-  For inverse design applications, this mask can be a differentiable tensor
-  generated from a neural network or optimization process.
-  
-- `layer_index` - Index of the layer to update. This should be a valid index in the
-  layer stack (0 to nlayer-1).
-  
-- `bg_material` - Name of the background material to use where mask=0. Default is 'air'.
-  This must be a valid material name that exists in the solver's material list.
-  
-- `method` - Method for computing the Toeplitz matrix:
-  - 'FFT': Fast Fourier Transform method (works for all cell types)
-  - 'Analytical': Analytical method (only works for Cartesian cells)
-  Default is 'FFT'.
-  
-
-**Returns**:
-
-  None
-  
-
-**Raises**:
-
-- `ValueError` - If the mask dimensions don't match the solver's real-space dimensions.
-- `KeyError` - If the specified background material doesn't exist in the material list.
-  
-
-**Examples**:
-
-```python
-# Basic usage: Create a binary mask for a simple grating pattern
-mask = torch.zeros(512, 512)
-mask[:, :256] = 1.0  # Half the domain has the foreground material
-
-# Update layer 1 with the mask, using air as background
-solver.update_er_with_mask(mask=mask, layer_index=1, bg_material='air')
-```
-  
-  Inverse design usage:
-```python
-import torch.nn as nn
-
-# Define a simple network to generate a mask
-class MaskGenerator(nn.Module):
-    def __init__(self, dim=512):
-        super().__init__()
-        self.layers = nn.Sequential(
-            nn.Linear(2, 128),
-            nn.ReLU(),
-            nn.Linear(128, 1),
-            nn.Sigmoid()  # Output in [0, 1] range
-        )
-        # Create normalized coordinate grid
-        x = torch.linspace(-1, 1, dim)
-        y = torch.linspace(-1, 1, dim)
-        self.X, self.Y = torch.meshgrid(x, y, indexing='ij')
-
-    def forward(self):
-        # Stack coordinates
-        coords = torch.stack([self.X.flatten(), self.Y.flatten()], dim=1)
-        # Generate mask values
-        mask_flat = self.layers(coords)
-        # Reshape to 2D
-        return mask_flat.reshape(self.X.shape)
-
-# Create and use the mask generator
-mask_gen = MaskGenerator(dim=512).to(device)
-optimizer = torch.optim.Adam(mask_gen.parameters(), lr=0.001)
-
-# Optimization loop
-for i in range(100):
-    optimizer.zero_grad()
-
-    # Generate mask
-    mask = mask_gen()
-
-    # Update solver with mask
-    solver.update_er_with_mask(mask, layer_index=1)
-
-    # Solve and calculate loss
-    result = solver.solve(source) # SolverResults object
-    loss = -result.transmission[0]  # Maximize transmission
-
-    # Backpropagate and update
-    loss.backward()
-    optimizer.step()
-```
-  
-
-**Notes**:
-
-  This method only updates the permittivity (epsilon) distribution. To update
-  the permeability (mu) distribution, you would need to modify the layer's
-  urmat property directly.
-  
-
-**References**:
-
-  - Huang et al., "Eigendecomposition-free inverse design of meta-optics devices,"
-  Opt. Express 32, 13986-13997 (2024)
-  - Huang et al., "Inverse Design of Photonic Structures Using Automatic Differentiable
-  Rigorous Diffraction Interface Theory," CLEO (2023)
-
-<a id="torchrdit.solver.FourierBaseSolver.update_layer_thickness"></a>
-
-### FourierBaseSolver.update\_layer\_thickness
-
-```python
-def update_layer_thickness(layer_index: int, thickness: torch.Tensor)
-```
-
-Update the thickness of a specific layer in the structure.
-
-This method allows you to dynamically change the thickness of a layer
-in the simulation structure. This is particularly useful for:
-- Parametric sweeps over layer thicknesses
-- Optimization of layer thicknesses for specific optical responses
-- Dynamic adjustment of device structures during simulation
-
-The thickness parameter can be a regular Tensor or one with gradients
-enabled for automatic differentiation in optimization workflows.
-
-**Arguments**:
-
-- `layer_index` _int_ - Index of the layer to modify. Must be a valid index
-  in the range 0 to (number of layers - 1).
-- `thickness` _torch.Tensor_ - New thickness value for the layer.
-  Must be a positive scalar Tensor in the solver's length units.
-  Can have requires_grad=True for gradient-based optimization.
-  
-
-**Examples**:
-
-```python
-import torch
-from torchrdit.solver import create_solver
-
-# Create a solver and add some layers
-solver = create_solver()
-solver.add_layer(material_name="Si", thickness=torch.tensor(0.5))
-
-# Update the thickness of the first layer
-solver.update_layer_thickness(layer_index=0, thickness=torch.tensor(0.75))
-
-# For optimization, use a thickness parameter with gradients enabled
-thickness_param = torch.tensor(0.5, requires_grad=True)
-solver.update_layer_thickness(layer_index=0, thickness=thickness_param)
-```
-
-<a id="torchrdit.solver.FourierBaseSolver.expand_dims"></a>
-
-### FourierBaseSolver.expand\_dims
-
-```python
-def expand_dims(mat: torch.Tensor) -> Optional[torch.Tensor]
-```
-
-Function that expands the input matrix to a standard output dimension without layer information:
-(n_freqs, n_harmonics_squared, n_harmonics_squared)
-
-**Arguments**:
-
-- `mat` _torch.Tensor_ - input tensor matrxi
 
 <a id="torchrdit.solver.RCWASolver"></a>
 

@@ -458,31 +458,31 @@ k_magnitude = torch.sqrt(wave_vectors.kx**2 + wave_vectors.ky**2 + kz**2)
 
 #### WaveVectors.kx
 
-(harmonics[0], harmonics[1])
+(n_sources, n_freqs, harmonics[0], harmonics[1]) or (n_freqs, harmonics[0], harmonics[1])
 
 <a id="torchrdit.results.WaveVectors.ky"></a>
 
 #### WaveVectors.ky
 
-(harmonics[0], harmonics[1])
+(n_sources, n_freqs, harmonics[0], harmonics[1]) or (n_freqs, harmonics[0], harmonics[1])
 
 <a id="torchrdit.results.WaveVectors.kinc"></a>
 
 #### WaveVectors.kinc
 
-(n_freqs, 3)
+(n_sources, n_freqs, 3) or (n_freqs, 3)
 
 <a id="torchrdit.results.WaveVectors.kzref"></a>
 
 #### WaveVectors.kzref
 
-(n_freqs, harmonics[0]*harmonics[1])
+(n_sources, n_freqs, harmonics[0]*harmonics[1]) or (n_freqs, harmonics[0]*harmonics[1])
 
 <a id="torchrdit.results.WaveVectors.kztrn"></a>
 
 #### WaveVectors.kztrn
 
-(n_freqs, harmonics[0]*harmonics[1])
+(n_sources, n_freqs, harmonics[0]*harmonics[1]) or (n_freqs, harmonics[0]*harmonics[1])
 
 <a id="torchrdit.results.SolverResults"></a>
 
@@ -520,8 +520,8 @@ diffraction efficiencies, field components, scattering matrices, wave vectors.
 - `reflection_field` _FieldComponents_ - Field Fourier coefficients in the reflection region.
 - `transmission_field` _FieldComponents_ - Field Fourier coefficients in the transmission region.
 - `structure_matrix` _ScatteringMatrix_ - Scattering matrix for the entire structure.
-- `wave_vectors` _Union[WaveVectors, List[WaveVectors]]_ - Wave vector components for
-  the simulation. Batched results may store one WaveVectors per source.
+- `wave_vectors` _WaveVectors_ - Wave vector components for the simulation.
+  Tensors have a leading n_sources dimension when is_batched is True.
 - `n_sources` _int_ - Number of sources (1 for single, >1 for batched).
   lattice_t1, lattice_t2 (Optional[torch.Tensor]): Lattice vectors.
 - `default_grids` _Optional[Tuple[int, int]]_ - Default spatial resolution from solver.
@@ -646,7 +646,7 @@ Original source dictionaries for batched case
 
 #### SolverResults.loss
 
-Total loss for each source/wavelength (batched only)
+Total loss for each source/wavelength
 
 <a id="torchrdit.results.SolverResults.is_batched"></a>
 
@@ -657,11 +657,11 @@ Total loss for each source/wavelength (batched only)
 def is_batched() -> bool
 ```
 
-Return True if this represents batched source results.
+Return True if result tensors carry a leading source dimension.
 
-This is True when:
-1. Explicitly set via _is_batched (for single-element list inputs)
-2. When n_sources > 1 (multiple sources)
+Derived from tensor shape: True when reflection has 2+ dims (i.e. shape (B, F)).
+This is True for solve([source]) even when n_sources=1, because the
+tensors retain the leading source dimension.
 
 <a id="torchrdit.results.SolverResults.harmonics"></a>
 

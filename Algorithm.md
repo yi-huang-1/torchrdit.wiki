@@ -217,8 +217,7 @@ Rigorous Coupled Wave Analysis (RCWA) algorithm.
 
 **Returns**:
 
-- `dict` - Dictionary containing the scattering matrix for the layer
-  with keys 'S11', 'S12', 'S21', 'S22'.
+- `SMatrix` - Scattering matrix for the layer.
   
   Keywords:
   RCWA, scattering matrix, eigenmode, layer calculation, non-homogeneous
@@ -361,8 +360,7 @@ Interface Theory algorithm.
 
 **Returns**:
 
-- `dict` - Dictionary containing the scattering matrix for the layer
-  with keys 'S11', 'S12', 'S21', 'S22'.
+- `SMatrix` - Scattering matrix for the layer.
   
   Keywords:
   R-DIT, scattering matrix, eigendecomposition-free, layer calculation, non-homogeneous
